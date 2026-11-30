@@ -384,9 +384,11 @@ def can_reset(scene: Scene) -> bool:
 def reset(db: Session, scene: Scene, user_id: str | None) -> dict[str, Any]:
     """Put back what the scene changed: {"done": n, "failed": [{"name",
     "reason"}]}. Devices put back (or already back) are forgotten."""
+    from app import flash
     from app.automation import _device_command
     from app.routes.devices import CommandRejected, apply_command
 
+    flash.stop_scene(scene.home_id, scene.id)  # its flashing too
     noted: dict[str, Any] = json.loads(scene.before or "{}")
     audit = {"user_id": user_id, "home_id": scene.home_id, "ip_address": None}
     done, failed, left = 0, [], {}

@@ -39,7 +39,7 @@ function colorWithSwatches(value) {
   return { input, box: el('span', { className: 'step-color' }, [input, el('span', { className: 'step-swatches', role: 'group', 'aria-label': 'Color samples' }, swatches)]) };
 }
 
-/** Flash: how many times, how long each lasts, how long between (seconds). */
+/** Flash: how many times (0: until stopped), how long each lasts, how long between (seconds). */
 function flashInputs(payload) {
   const number = (key, label, value, attrs) => {
     const input = el('input', { type: 'number', value: String(value), 'aria-label': label, testid: `step-flash-${key}`, ...attrs });
@@ -48,7 +48,7 @@ function flashInputs(payload) {
   };
   const seconds = { min: '0.5', max: '10', step: '0.5' };
   return el('span', { className: 'step-flash' }, [
-    number('times', 'Times', payload.times ?? 3, { min: '1', max: '20', step: '1' }),
+    number('times', 'Times (0: until stopped)', payload.times ?? 3, { min: '0', max: '20', step: '1' }),
     number('on_seconds', 'Flash lasts (s)', payload.on_seconds ?? 1, seconds),
     number('off_seconds', 'Between (s)', payload.off_seconds ?? 1, seconds),
   ]);

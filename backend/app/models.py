@@ -710,6 +710,70 @@ class ScheduleSettings(Base):
     )
 
 
+class InputSettings(Base):
+    """A home's inputs (Admin > Schedules and Scenes > Inputs): which kinds
+    are on (by URL, over MQTT, wired to the server), the MQTT broker (its
+    password in the credentials vault, "mqtt_inputs") and the GPIO chip.
+    See app/inputs.py."""
+
+    __tablename__ = "input_settings"
+
+    home_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("homes.id", ondelete="CASCADE"), primary_key=True
+    )
+    webhook_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    mqtt_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    wired_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    mqtt_host: Mapped[str | None] = mapped_column(String(255))
+    mqtt_port: Mapped[int] = mapped_column(Integer, default=1883)
+    mqtt_username: Mapped[str | None] = mapped_column(String(255))
+    mqtt_tls: Mapped[bool] = mapped_column(Boolean, default=False)
+    wired_chip: Mapped[str] = mapped_column(String(64), default="/dev/gpiochip0")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class InputTrigger(Base):
+    """One input (an alarm relay's output, say): where it comes from
+    (source "webhook", "mqtt" or "wired"), what it runs when it triggers and
+    clears, whether it alerts, and its sensor card (device_id)."""
+
+    __tablename__ = "input_triggers"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    home_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("homes.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(100))
+    source: Mapped[str] = mapped_column(String(10))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # webhook: the SHA-256 of its secret URL part (shown once)
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # mqtt: the topic and the payloads meaning triggered and clear
+    topic: Mapped[str | None] = mapped_column(String(255))
+    on_payload: Mapped[str] = mapped_column(String(64), default="ON")
+    off_payload: Mapped[str] = mapped_column(String(64), default="OFF")
+    # wired: the GPIO line; active_low: triggered when pulled to ground
+    line: Mapped[int | None] = mapped_column(Integer)
+    active_low: Mapped[bool] = mapped_column(Boolean, default=True)
+    on_scene_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("scenes.id", ondelete="SET NULL")
+    )
+    off_scene_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("scenes.id", ondelete="SET NULL")
+    )
+    alert: Mapped[bool] = mapped_column(Boolean, default=True)
+    device_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("devices.id", ondelete="SET NULL")
+    )
+    triggered: Mapped[bool] = mapped_column(Boolean, default=False)
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+
+
 class AlertSettings(Base):
     """A home's camera alerts: the Frigate labels that alert (comma-separated,
     "" = none; Integrations > Frigate). What each device watches for is set

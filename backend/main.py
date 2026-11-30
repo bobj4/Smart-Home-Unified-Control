@@ -17,6 +17,7 @@ from app import (
     federation_site,
     hue_events,
     init_db,
+    input_watch,
     neighbors,
     refresh,
 )
@@ -39,6 +40,7 @@ from app.routes import (
     homes,
     https_admin,
     hue,
+    inputs,
     integrations,
     kasa,
     layout,
@@ -109,6 +111,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if settings.REFRESH_SECONDS > 0
         else None
     )
+    # Inputs over MQTT and wired to the server (app/input_watch.py).
+    watching_inputs = (
+        asyncio.create_task(input_watch.run_forever())
+        if settings.REFRESH_SECONDS > 0
+        else None
+    )
     # Schedules and Scenes: the server runs schedules when they are due.
     schedules = (
         asyncio.create_task(automation.run_forever())
@@ -121,7 +129,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         else None
     )
     yield
-    for running in (task, live, sites, watching, hue_stream, schedules, backups):
+    for running in (
+        task,
+        live,
+        sites,
+        watching,
+        hue_stream,
+        watching_inputs,
+        schedules,
+        backups,
+    ):
         if running is not None:
             running.cancel()
 
@@ -174,6 +191,8 @@ app.include_router(audit_log.router)
 app.include_router(integrations.router)
 app.include_router(rheem.router)
 app.include_router(nest.router)
+app.include_router(inputs.router)
+app.include_router(inputs.hooks)
 app.include_router(rheem.usage_router)
 app.include_router(thermostat.router)
 app.include_router(login_times.router)

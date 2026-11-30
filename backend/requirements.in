@@ -4,11 +4,13 @@ alembic
 argon2-cffi
 cryptography
 fastapi
+gpiod; sys_platform == "linux"  # wired inputs (app/input_watch.py)
 pydantic
 pydantic-settings
 pyeconet
 pycync
 pyotp
+paho-mqtt  # inputs over MQTT (app/input_watch.py)
 requests
 samsungtvws[async,encrypted]
 segno

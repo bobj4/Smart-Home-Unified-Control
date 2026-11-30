@@ -88,10 +88,12 @@ def test_ui_schedules_above_scenes_and_saving_keeps_the_fold(open_page, db, owne
     section.get_by_test_id("schedule-settings-save").click()
     expect(page.get_by_test_id("status")).to_contain_text("saved")
     expect(section.get_by_test_id("schedule-paused")).to_be_checked()  # drawn again
-    heading = section.locator(":scope > h3")
+    # Its section (with the inputs) still folds.
+    group = panel.get_by_test_id("schedules-group")
+    heading = group.locator(":scope > h3")
     expect(heading).to_have_class("section-toggle")
-    heading.click()  # still folds
-    expect(section).to_have_class(re.compile("collapsed"))
+    heading.click()
+    expect(group).to_have_class(re.compile("collapsed"))
     heading.click()
     section.get_by_test_id("schedule-paused").uncheck()
     section.get_by_test_id("schedule-settings-save").click()  # the new fields save

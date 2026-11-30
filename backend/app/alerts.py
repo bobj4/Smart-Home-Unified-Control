@@ -14,6 +14,7 @@ see app/device_alerts.py; camera labels are in Integrations > Frigate):
                 Nest camera sees a person, motion or sound (its bell)
   doorbell      a Nest doorbell rings (app/nest_home.handle)
   nest          the Google Nest sign-in stopped working
+  input         an input triggers (app/inputs.change)
 
 Each person picks the kinds they want and how (My Account > Alerts):
 nothing is sent until they do. One alert per episode: a door left open
@@ -68,6 +69,7 @@ KINDS = {
     "filter": "A thermostat's air filter needs changing",
     "doorbell": "Someone rings a doorbell (Google Nest)",
     "nest": "Google Nest needs signing in again",
+    "input": "An input triggers (an alarm relay, say)",
 }
 PUSH_KEY = "webpush"
 # Push services browsers use; nothing else is ever sent a notification.

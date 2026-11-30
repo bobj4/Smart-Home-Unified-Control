@@ -292,6 +292,7 @@ def run_steps(
     user_id: str | None,
     why: str,
     before_flashing: Callable[[], None] | None = None,
+    scene_id: str | None = None,
 ) -> dict[str, Any]:
     """Run each step; {"done": n, "failed": [{"name", "reason"}]}. Flash
     steps start last (before_flashing runs first: Reset's "after")."""
@@ -350,7 +351,7 @@ def run_steps(
         together.setdefault(key, []).extend(d.id for d in lights)
     for key, ids in together.items():
         try:
-            done += len(flash.start(home_id, ids, json.loads(key), user_id))
+            done += len(flash.start(home_id, ids, json.loads(key), user_id, scene_id))
         except flash.FlashError as error:
             failed.append({"name": "a flash", "reason": str(error)})
     record_event(
@@ -381,6 +382,7 @@ def scene_out(scene: Scene) -> dict[str, Any]:
         "name": scene.name,
         "steps": json.loads(scene.steps or "[]"),
         "can_reset": scene_reset.can_reset(scene),
+        "flashing": scene.id in flash.flashing_scenes(scene.home_id),
     }
 
 
@@ -396,6 +398,7 @@ def run_scene(
         user_id,
         why,
         before_flashing=lambda: scene_reset.note_after(db, scene),
+        scene_id=scene.id,
     )
 
 

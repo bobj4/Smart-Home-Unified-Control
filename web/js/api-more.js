@@ -18,6 +18,27 @@ Object.assign(SmartHomeAPI.prototype, {
   runScene(homeId, id) {
     return this.post(this.guest ? `/homes/${enc(homeId)}/guest/scenes/${enc(id)}/run` : `/homes/${enc(homeId)}/automation/scenes/${enc(id)}/run`);
   },
+  getInputs(homeId) {
+    return this.get(`/homes/${enc(homeId)}/inputs`);
+  },
+  setInputSettings(homeId, body) {
+    return this.put(`/homes/${enc(homeId)}/inputs/settings`, body);
+  },
+  addInput(homeId, body) {
+    return this.post(`/homes/${enc(homeId)}/inputs`, body);
+  },
+  changeInput(homeId, id, body) {
+    return this.put(`/homes/${enc(homeId)}/inputs/${enc(id)}`, body);
+  },
+  deleteInput(homeId, id) {
+    return this.del(`/homes/${enc(homeId)}/inputs/${enc(id)}`);
+  },
+  testInput(homeId, id, triggered) {
+    return this.post(`/homes/${enc(homeId)}/inputs/${enc(id)}/test`, { triggered });
+  },
+  newInputUrl(homeId, id) {
+    return this.post(`/homes/${enc(homeId)}/inputs/${enc(id)}/new-url`);
+  },
   getNest(homeId) {
     return this.get(`/homes/${enc(homeId)}/integrations/google_nest/account`);
   },
@@ -41,6 +62,9 @@ Object.assign(SmartHomeAPI.prototype, {
   },
   resetScene(homeId, id) {
     return this.post(this.guest ? `/homes/${enc(homeId)}/guest/scenes/${enc(id)}/reset` : `/homes/${enc(homeId)}/automation/scenes/${enc(id)}/reset`);
+  },
+  stopSceneFlashing(homeId, id) {
+    return this.post(this.guest ? `/homes/${enc(homeId)}/guest/scenes/${enc(id)}/stop-flashing` : `/homes/${enc(homeId)}/automation/scenes/${enc(id)}/stop-flashing`);
   },
   getHueScenes(homeId) {
     return this.get(`/homes/${enc(homeId)}/integrations/hue/scenes`);

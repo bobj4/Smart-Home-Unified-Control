@@ -53,7 +53,11 @@ How to use each page: [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
   home's time zone. Admins set the time zone, location (typed in, or from
   the home's address, which it then follows), who may edit, and can pause
   every schedule. Devices' own schedules (thermostats, water
-  heaters) still live on their cards.
+  heaters) still live on their cards. Scenes can flash lights (a number of
+  times, or until stopped).
+- Inputs: an alarm relay's output (or any contact) by URL from a network
+  module (Shelly, ESPHome), over MQTT, or wired to the server's GPIO; each
+  shows as a sensor, runs scenes and alerts (docs/INPUTS.md).
 - Alerts by email and as notifications on phones and computers (Web
   Push, no app store): a garage door left open (and, if wanted, closed
   for you after a while), something in its way, devices offline, water
