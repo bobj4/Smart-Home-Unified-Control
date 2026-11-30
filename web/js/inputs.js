@@ -1,8 +1,8 @@
 /**
- * Settings > Admin > Schedules and Scenes > Inputs (admins): an alarm
- * relay's output, say, that runs a scene, alerts and shows as a sensor.
- * Which kinds are on (by URL, over MQTT, wired to the server), the MQTT
- * broker and GPIO chip, and each input. See app/inputs.py, docs/INPUTS.md.
+ * Settings > Integrations > URL Inputs, MQTT Inputs and Wired Inputs
+ * (admins): an alarm relay's output, say, that runs a scene, alerts and
+ * shows as a sensor. Each kind's panel: its broker (MQTT) or GPIO chip
+ * (wired), and its inputs. See app/inputs.py, docs/INPUTS.md.
  *
  * Also the line on an input's sensor card ("Triggered · 4:31 AM").
  */
@@ -15,13 +15,21 @@ function inputStatus(state) {
   return el('p', { className: on ? 'warning' : 'muted', testid: 'input-status', text: `${state.input || 'Clear'}${since}` });
 }
 
+const INPUT_PANELS = {
+  webhook: ['URL Inputs', 'Network modules (Shelly, ESPHome...) call each input\'s own secret address.'],
+  mqtt: ['MQTT Inputs', 'From your MQTT broker: each input\'s topic and its on and off messages.'],
+  wired: ['Wired Inputs', 'GPIO lines of this server (the container needs the chip: docs/INPUTS.md).'],
+};
+
+/** One kind's panel under Settings > Integrations (its integration is on). */
 class InputsPanel {
-  constructor(app) {
+  constructor(app, source) {
     this.app = app;
+    this.source = source;
   }
 
   async render(container) {
-    this.box = el('section', { className: 'subpanel', testid: 'inputs' });
+    this.box = el('section', { className: 'subpanel', testid: `inputs-${this.source}` });
     container.append(this.box);
     await this.load();
   }
@@ -38,53 +46,45 @@ class InputsPanel {
   }
 
   draw(shown = null) {
-    const { settings, status, inputs } = this.data;
-    const sources = Object.keys(INPUT_SOURCES).filter((s) => settings[`${s}_enabled`]);
+    const { settings, status } = this.data;
+    const mine = this.data.inputs.filter((i) => i.source === this.source);
+    const [title, about] = INPUT_PANELS[this.source];
     this.box.replaceChildren(
-      el('h3', { text: 'Inputs' }),
-      el('p', { className: 'muted', text: 'Contacts that tell the app something happened (an alarm relay\'s output, say): each shows as a sensor, can run a scene when it triggers and another when it clears, and can alert.' }),
+      el('h3', { text: title }),
+      el('p', { className: 'muted', text: `${about} Each input shows as a sensor, can run a scene when it triggers and another when it clears, and can alert.` }),
       this.settingsForm(settings, status),
       shown ? this.urlBox(shown) : '',
-      inputs.length ? el('div', { className: 'device-grid', testid: 'input-list' }, inputs.map((i) => this.row(i))) : el('p', { className: 'muted', testid: 'inputs-empty', text: 'No inputs yet.' }),
-      sources.length ? el('button', { type: 'button', className: 'secondary', testid: 'input-add', text: 'Add input', onclick: () => this.edit(null, sources) }) : el('p', { className: 'muted', text: 'Turn on a kind of input above to add one.' }),
+      mine.length ? el('div', { className: 'device-grid', testid: 'input-list' }, mine.map((i) => this.row(i))) : el('p', { className: 'muted', testid: 'inputs-empty', text: 'No inputs yet.' }),
+      el('button', { type: 'button', className: 'secondary', testid: 'input-add', text: 'Add input', onclick: () => this.edit(null, [this.source]) }),
     );
   }
 
+  /** The broker (MQTT) or the GPIO chip (wired); URL inputs need nothing. */
   settingsForm(s, status) {
-    const webhook = switchInput('inputs-webhook', s.webhook_enabled, 'Inputs by URL');
-    const mqtt = switchInput('inputs-mqtt', s.mqtt_enabled, 'Inputs over MQTT');
-    const wired = switchInput('inputs-wired', s.wired_enabled, 'Wired inputs');
+    if (this.source === 'webhook') return '';
     const host = el('input', { type: 'text', testid: 'inputs-mqtt-host', value: s.mqtt_host || '', placeholder: '192.168.1.10' });
     const port = el('input', { type: 'number', testid: 'inputs-mqtt-port', value: String(s.mqtt_port || 1883), min: '1', max: '65535' });
     const user = el('input', { type: 'text', testid: 'inputs-mqtt-user', value: s.mqtt_username || '', autocomplete: 'off' });
     const password = el('input', { type: 'password', testid: 'inputs-mqtt-password', autocomplete: 'new-password', placeholder: s.mqtt_password_set ? 'Kept: leave empty' : '' });
     const tls = el('input', { type: 'checkbox', testid: 'inputs-mqtt-tls', checked: s.mqtt_tls });
     const chip = el('input', { type: 'text', testid: 'inputs-wired-chip', value: s.wired_chip || '/dev/gpiochip0' });
-    const state = (kind) => (status[kind] ? el('p', { className: 'muted', testid: `inputs-${kind}-status`, text: `Now: ${status[kind]}` }) : '');
+    const now = status[this.source];
     const form = el('form', { testid: 'inputs-settings' }, [
-      settingRow('Inputs by URL', 'Network modules (Shelly, ESPHome...) call each input\'s own secret address.', webhook),
-      settingRow('Inputs over MQTT', 'From your MQTT broker: each input\'s topic and its on and off messages.', mqtt),
-      el('div', { className: 'row', hidden: !s.mqtt_enabled }, [field('Broker address', host), field('Port', port), field('Username (optional)', user), field('Password (optional)', password), field('TLS', tls)]),
-      s.mqtt_enabled ? state('mqtt') : '',
-      settingRow('Wired inputs', 'GPIO lines of this server (the container needs the chip: docs/INPUTS.md).', wired),
-      el('div', { className: 'row', hidden: !s.wired_enabled }, [field('GPIO chip', chip)]),
-      s.wired_enabled ? state('wired') : '',
+      this.source === 'mqtt'
+        ? el('div', { className: 'row' }, [field('Broker address', host), field('Port', port), field('Username (optional)', user), field('Password (optional)', password), field('TLS', tls)])
+        : el('div', { className: 'row' }, [field('GPIO chip', chip)]),
+      now ? el('p', { className: 'muted', testid: `inputs-${this.source}-status`, text: `Now: ${now}` }) : '',
       el('button', { type: 'submit', testid: 'inputs-settings-save', text: 'Save' }),
     ]);
-    [mqtt, wired].forEach((toggle, index) => toggle.addEventListener('change', () => {
-      form.querySelectorAll('.row')[index].hidden = !toggle.checked;
-    }));
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       this.app.run(async () => {
-        const body = {
-          webhook_enabled: webhook.checked, mqtt_enabled: mqtt.checked, wired_enabled: wired.checked,
-          mqtt_host: host.value.trim(), mqtt_port: Number.parseInt(port.value, 10) || 1883,
-          mqtt_username: user.value.trim(), mqtt_tls: tls.checked, wired_chip: chip.value.trim(),
-        };
-        if (password.value) body.mqtt_password = password.value;
+        const body = this.source === 'mqtt'
+          ? { mqtt_host: host.value.trim(), mqtt_port: Number.parseInt(port.value, 10) || 1883, mqtt_username: user.value.trim(), mqtt_tls: tls.checked }
+          : { wired_chip: chip.value.trim() };
+        if (this.source === 'mqtt' && password.value) body.mqtt_password = password.value;
         await this.app.api.setInputSettings(this.app.home.id, body);
-        this.app.status.success('Input settings saved.');
+        this.app.status.success(`${INPUT_PANELS[this.source][0]} saved.`);
         await this.load();
       });
     });

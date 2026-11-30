@@ -1,5 +1,5 @@
 """Inputs (an alarm relay's output, say): by URL, over MQTT, or wired to the
-server, each turned on in Admin > Schedules and Scenes > Inputs. Each shows
+server, each its own integration (URL, MQTT and Wired Inputs). Each shows
 as a sensor, runs a scene when it triggers and another when it clears, and
 alerts. Nothing reaches a real broker or GPIO chip here."""
 
@@ -24,8 +24,16 @@ def url(home_id, end=""):
     return f"/api/v1/homes/{home_id}/inputs{end}"
 
 
-def turn_on(client, csrf, home_id, **kinds):
-    r = client.put(url(home_id, "/settings"), json=kinds, headers=csrf(client))
+def turn_on(client, csrf, home_id, *integrations, **settings):
+    """Turn on these input integrations, and save these settings."""
+    for integration in integrations:
+        r = client.put(
+            f"/api/v1/homes/{home_id}/integrations/{integration}",
+            json={"enabled": True},
+            headers=csrf(client),
+        )
+        assert r.status_code == 200, r.text
+    r = client.put(url(home_id, "/settings"), json=settings, headers=csrf(client))
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -75,7 +83,7 @@ def test_url_input_runs_scenes_alerts_and_shows(
     assert made["has_url"] and len(token) > 30
     hook = f"/api/v1/hooks/input/{token}"
     assert new_client().get(f"{hook}/on").status_code == 404  # URL inputs are off
-    turn_on(client, csrf, owner.home_id, webhook_enabled=True)
+    turn_on(client, csrf, owner.home_id, "url_inputs")
     module = new_client()  # no login: only the secret address
     r = module.get(f"{hook}/on")
     assert r.json() == {"input": "Triggered", "changed": True}
@@ -83,7 +91,7 @@ def test_url_input_runs_scenes_alerts_and_shows(
     assert any("Alarm relay triggered" in mail[1] for mail in outbox)
     card = db.get(Device, made["device_id"])
     db.refresh(card)
-    assert (card.type, card.integration, card.room) == ("sensor", "inputs", "Hall")
+    assert (card.type, card.integration, card.room) == ("sensor", "url_inputs", "Hall")
     assert json.loads(card.state)["input"] == "Triggered"
     assert module.get(f"{hook}/on").json()["changed"] is False  # the same again
     assert module.post(f"{hook}/off").json() == {"input": "Clear", "changed": True}
@@ -107,7 +115,7 @@ def test_url_input_runs_scenes_alerts_and_shows(
 
 def test_url_calls_are_limited(client, new_client, db, owner, login, csrf):
     assert login(client, owner).status_code == 200
-    turn_on(client, csrf, owner.home_id, webhook_enabled=True)
+    turn_on(client, csrf, owner.home_id, "url_inputs")
     made = client.post(
         url(owner.home_id),
         json={"name": "Door", "source": "webhook"},
@@ -125,7 +133,7 @@ def test_checks(client, db, owner, login, csrf):
     assert login(client, owner).status_code == 200
     r = client.put(
         url(owner.home_id, "/settings"),
-        json={"mqtt_enabled": True},
+        json={"mqtt_host": ""},
         headers=csrf(client),
     )
     assert r.status_code == 422  # no broker
@@ -151,7 +159,7 @@ def test_test_button_and_mqtt_password_kept_secret(
         client,
         csrf,
         owner.home_id,
-        mqtt_enabled=True,
+        "mqtt_inputs",
         mqtt_host="192.168.1.10",
         mqtt_username="home",
         mqtt_password="s3cret",
@@ -175,8 +183,11 @@ def test_test_button_and_mqtt_password_kept_secret(
 
 def test_mqtt_messages(db, owner, monkeypatch):
     """A watcher's message: its on and off payloads (case, spaces ignored)."""
+    from app import features
+
+    features.set_integration(db, owner.home_id, "mqtt_inputs", True, None, None)
     settings = inputs.settings_for(db, owner.home_id)
-    settings.mqtt_enabled, settings.mqtt_host = True, "broker"
+    settings.mqtt_host = "broker"
     db.add(settings)
     relay = InputTrigger(
         home_id=owner.home_id,
@@ -276,13 +287,16 @@ def test_wired_without_gpio_says_why(owner, monkeypatch):
 
 
 def test_ui_inputs_panel_and_card(open_page, db, owner, make_device):
+    from app import features
+
+    features.set_integration(db, owner.home_id, "url_inputs", True, None, None)
     page = open_page()
     _ui.ui_login(page, owner)
-    panel = _ui.go_settings(page, "admin").get_by_test_id("inputs")
+    section = _ui.go_settings(page, "integrations")
+    expect(section.get_by_test_id("inputs-mqtt")).to_have_count(0)  # not turned on
+    panel = section.get_by_test_id("inputs-webhook")
     expect(panel.get_by_test_id("inputs-empty")).to_be_visible()
-    panel.get_by_test_id("inputs-webhook").check()
-    panel.get_by_test_id("inputs-settings-save").click()
-    expect(page.get_by_test_id("status")).to_contain_text("Input settings saved")
+    expect(panel.get_by_test_id("inputs-settings")).to_have_count(0)  # nothing to set
     panel.get_by_test_id("input-add").click()
     editor = panel.get_by_test_id("input-editor")
     editor.get_by_test_id("input-name").fill("Alarm relay")

@@ -11,12 +11,14 @@ contact. Each input:
   Account › Alerts;
 - is noted in the Activity Log each time it changes.
 
-Set up in **Settings › Admin › Schedules and Scenes › Inputs** (admins).
-Each kind is turned on there; **Test: trigger / Test: clear** acts as if the
-input changed. Code: `backend/app/inputs.py`, `backend/app/input_watch.py`,
+Each kind is its own integration: **URL Inputs**, **MQTT Inputs** and
+**Wired Inputs** (Settings › Integrations › Add integration). Its panel
+there (admins) holds its settings and its inputs; **Test: trigger / Test:
+clear** acts as if the input changed. Turning the integration off stops its
+inputs (a URL input's address answers "not found"). Code: `backend/app/inputs.py`, `backend/app/input_watch.py`,
 `backend/app/routes/inputs.py`, `web/js/inputs.js`.
 
-## By URL (network modules)
+## URL Inputs (network modules)
 
 For anything that can call a web address when its input changes: Shelly
 i4, Shelly Plus 1 / Plus Uni (input actions), ESPHome (`http_request`),
@@ -34,18 +36,18 @@ them private. **New address** makes new ones (the old stop working). Each
 input takes at most 30 calls a minute. Example, Shelly i4 (web UI ›
 Actions): "Input 1 switched ON" → `.../on`, "switched OFF" → `.../off`.
 
-## Over MQTT
+## MQTT Inputs
 
 For modules that publish to an MQTT broker you run (Mosquitto, the one in
 Home Assistant, Tasmota and ESPHome modules, Zigbee2MQTT contacts).
 
-Turn on **Inputs over MQTT** and enter the broker's address, port (1883, or
+In the MQTT Inputs panel, enter the broker's address, port (1883, or
 8883 with TLS), and a username and password if it needs them (the password
 is kept encrypted). Each MQTT input has a topic (no `#` or `+`) and the
 messages meaning triggered and clear (default `ON` and `OFF`; case and
 spaces do not matter). The panel shows whether the server is connected.
 
-## Wired to the server (GPIO)
+## Wired Inputs (GPIO)
 
 For a relay wired straight to the server's GPIO pins (a Raspberry Pi, or a
 USB GPIO board with a Linux GPIO driver). The server reads the lines ten

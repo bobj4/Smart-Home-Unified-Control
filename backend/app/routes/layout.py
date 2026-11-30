@@ -13,10 +13,10 @@ starts at the top until the user moves it. Rooms missing from the list
 """
 
 import json
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -35,11 +35,28 @@ DEFAULT_ORDER = [THERMOSTATS_ROOM]
 Screen = Literal["phone", "wide"]
 
 
+TypeName = Annotated[str, Field(max_length=30, pattern=r"^[a-z_]+$")]
+
+
 class Filters(BaseModel):
+    """The Devices page's filters: search text, the types ticked (none:
+    all), and on only or off only."""
+
     model_config = ConfigDict(extra="forbid")
     text: str = Field(default="", max_length=100)
-    type: str = Field(default="", max_length=30, pattern=r"^[a-z_]*$")
+    types: list[TypeName] = Field(default_factory=list, max_length=30)
     on: StrictBool = False
+    off: StrictBool = False
+    # One type, as saved before the drop-down: taken as types.
+    type: str = Field(default="", max_length=30, pattern=r"^[a-z_]*$", exclude=True)
+
+    @model_validator(mode="after")
+    def _one_type(self) -> "Filters":
+        if self.type and not self.types:
+            self.types = [self.type]
+        if self.on and self.off:
+            raise ValueError("on only or off only, not both")
+        return self
 
 
 class Grid(BaseModel):

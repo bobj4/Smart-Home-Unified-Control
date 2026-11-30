@@ -31,7 +31,7 @@ def test_collapsed_and_screens_api(client, owner, login, csrf):
     assert r.json() == {
         "room_order": ["Lab", "Kitchen"],
         "collapsed": ["Lab"],
-        "filters": {"text": "", "type": "", "on": False},
+        "filters": {"text": "", "types": [], "on": False, "off": False},
         "screen": "phone",
         "thermostats_apart": False,
         "doors_apart": False,
