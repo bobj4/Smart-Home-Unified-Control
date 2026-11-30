@@ -1,4 +1,5 @@
-"""Filters on the Devices page (search, type, on only, remembered) and the
+"""Filters on the Devices page (search, a drop-down of type check boxes
+with on only and off only, remembered) and the
 admin search in Settings > Devices (name, room, brand, IP or MAC)."""
 
 import json
@@ -33,11 +34,26 @@ def test_ui_filters(open_page, db, owner, make_device):
     expect(_ui.card(page, "Lamp")).to_be_visible()
     expect(_ui.card(page, "Coffee plug")).to_be_visible()
     expect(_ui.card(page, "Desk light")).to_have_count(0)
-    filters.get_by_test_id("filter-type").select_option("plug")
+    menu = filters.get_by_test_id("filter-type")
+    menu.locator("summary").click()
+    option = menu.locator('[data-testid="filter-type-option"][value="plug"]')
+    option.check()
+    expect(menu.get_by_test_id("filter-type-summary")).to_have_text("Plug")
     expect(_ui.card(page, "Lamp")).to_have_count(0)
     expect(_ui.card(page, "Coffee plug")).to_be_visible()
-    filters.get_by_test_id("filter-on").check()
+    filters.get_by_test_id("filter-off").check()  # the plug is off
+    expect(_ui.card(page, "Coffee plug")).to_be_visible()
+    filters.get_by_test_id("filter-on").check()  # on only: off only goes
+    expect(filters.get_by_test_id("filter-off")).not_to_be_checked()
     expect(page.get_by_test_id("filter-empty")).to_be_visible()
+    # Two types: both show.
+    menu.locator('[data-testid="filter-type-option"][value="light"]').check()
+    expect(menu.get_by_test_id("filter-type-summary")).to_have_text("2 types · on")
+    expect(_ui.card(page, "Lamp")).to_be_visible()
+    expect(_ui.card(page, "Desk light")).to_have_count(0)  # off
+    menu.locator('[data-testid="filter-type-option"][value="light"]').uncheck()
+    page.get_by_test_id("filter-search").click()  # closes the drop-down
+    expect(menu).not_to_have_attribute("open", "")
     # Typing is not interrupted by the page refreshing.
     search = filters.get_by_test_id("filter-search")
     search.click()
@@ -47,7 +63,7 @@ def test_ui_filters(open_page, db, owner, make_device):
     page.wait_for_timeout(800)  # the save
     page.reload()
     expect(page.get_by_test_id("app-shell")).to_be_visible()
-    expect(page.get_by_test_id("filter-type")).to_have_value("plug")
+    expect(page.get_by_test_id("filter-type-summary")).to_have_text("Plug · on")
     expect(page.get_by_test_id("filter-empty")).to_be_visible()
     page.get_by_test_id("filter-clear").click()
     for name in ("Lamp", "Desk light", "Coffee plug"):
@@ -104,7 +120,23 @@ def test_ui_on_only_hides_offline_devices_and_groups(open_page, db, owner, make_
     page = open_page()
     _ui.ui_login(page, owner)
     expect(page.get_by_test_id("group-card")).to_be_visible()
+    page.get_by_test_id("filter-type").locator("summary").click()
     page.get_by_test_id("filter-on").check()
     expect(_ui.card(page, "Desk lamp")).to_be_visible()  # online and on
     expect(_ui.card(page, "Hallway Downlight")).to_have_count(0)
     expect(page.get_by_test_id("group-card")).to_have_count(0)
+
+
+def test_off_only_and_old_saved_filters(client, db, owner, login, csrf):
+    assert login(client, owner).status_code == 200
+    url = f"/api/v1/homes/{owner.home_id}/layout"
+    both = {"filters": {"text": "", "types": ["light"], "on": True, "off": True}}
+    assert client.put(url, json=both, headers=csrf(client)).status_code == 422
+    old = {"filters": {"text": "", "type": "plug", "on": True}}  # before the drop-down
+    r = client.put(url, json=old, headers=csrf(client))
+    assert r.json()["filters"] == {
+        "text": "",
+        "types": ["plug"],
+        "on": True,
+        "off": False,
+    }

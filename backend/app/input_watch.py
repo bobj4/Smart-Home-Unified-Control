@@ -26,7 +26,7 @@ from sqlalchemy import select
 
 from app import inputs
 from app.db_config import SessionLocal
-from app.models import InputSettings, InputTrigger
+from app.models import InputTrigger
 
 log = logging.getLogger(__name__)
 CHECK_SECONDS = 10
@@ -209,7 +209,10 @@ def wanted(db: Any) -> tuple[dict[str, tuple[Any, ...]], dict[str, tuple[Any, ..
     """What should run: home id -> config, for MQTT and for wired."""
     mqtt: dict[str, tuple[Any, ...]] = {}
     wired: dict[str, tuple[Any, ...]] = {}
-    for row in db.scalars(select(InputSettings)):
+    from app.features import integration_enabled
+
+    homes = set(db.scalars(select(InputTrigger.home_id).distinct()))
+    for row in (inputs.settings_for(db, home_id) for home_id in sorted(homes)):
         triggers = [
             t
             for t in db.scalars(
@@ -218,7 +221,7 @@ def wanted(db: Any) -> tuple[dict[str, tuple[Any, ...]], dict[str, tuple[Any, ..
                 )
             )
         ]
-        if row.mqtt_enabled and row.mqtt_host:
+        if row.mqtt_host and integration_enabled(db, row.home_id, "mqtt_inputs"):
             topics: dict[str, list[tuple[str, str, str]]] = {}
             for t in triggers:
                 if t.source == "mqtt" and t.topic:
@@ -237,7 +240,7 @@ def wanted(db: Any) -> tuple[dict[str, tuple[Any, ...]], dict[str, tuple[Any, ..
                     broker,
                     tuple(sorted((k, tuple(v)) for k, v in topics.items())),
                 )
-        if row.wired_enabled:
+        if integration_enabled(db, row.home_id, "wired_inputs"):
             lines = tuple(
                 sorted(
                     (t.line, t.id, t.active_low)

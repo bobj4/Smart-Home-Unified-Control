@@ -55,9 +55,10 @@ How to use each page: [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
   every schedule. Devices' own schedules (thermostats, water
   heaters) still live on their cards. Scenes can flash lights (a number of
   times, or until stopped).
-- Inputs: an alarm relay's output (or any contact) by URL from a network
-  module (Shelly, ESPHome), over MQTT, or wired to the server's GPIO; each
-  shows as a sensor, runs scenes and alerts (docs/INPUTS.md).
+- Inputs, three integrations (URL Inputs, MQTT Inputs, Wired Inputs): an
+  alarm relay's output (or any contact) from a network module (Shelly,
+  ESPHome), an MQTT broker, or the server's GPIO; each shows as a sensor,
+  runs scenes and alerts (docs/INPUTS.md).
 - Alerts by email and as notifications on phones and computers (Web
   Push, no app store): a garage door left open (and, if wanted, closed
   for you after a while), something in its way, devices offline, water

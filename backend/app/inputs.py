@@ -1,7 +1,8 @@
 """Inputs: an alarm relay's output (or any contact) that tells the app
-something happened. Admin > Schedules and Scenes > Inputs.
+something happened.
 
-Three kinds, each turned on there:
+Three kinds, each its own integration (Settings > Integrations: URL Inputs,
+MQTT Inputs, Wired Inputs), with its settings and inputs in its panel:
 - by URL ("webhook"): a network module (Shelly i4/Uni/Plus, ESPHome...)
   calls the input's secret address, ending /on or /off (GET or POST);
 - over MQTT ("mqtt"): a topic on the home's broker; its "on" and "off"
@@ -29,13 +30,9 @@ from app.audit import record_event
 from app.models import Device, InputSettings, InputTrigger, Scene, utcnow
 from app.vault import VaultError
 
-INTEGRATION = "inputs"  # the sensor cards' integration (always on)
+# each kind's integration (its sensor cards carry it too)
+INTEGRATIONS = {"webhook": "url_inputs", "mqtt": "mqtt_inputs", "wired": "wired_inputs"}
 SOURCES = ("webhook", "mqtt", "wired")
-SOURCE_SWITCH = {
-    "webhook": "webhook_enabled",
-    "mqtt": "mqtt_enabled",
-    "wired": "wired_enabled",
-}
 MQTT_VAULT = "mqtt_inputs"
 WEBHOOK_PATH = "/api/v1/hooks/input/{token}"
 
@@ -52,9 +49,6 @@ def settings_for(db: Session, home_id: str) -> InputSettings:
     if row is None:
         row = InputSettings(
             home_id=home_id,
-            webhook_enabled=False,
-            mqtt_enabled=False,
-            wired_enabled=False,
             mqtt_port=1883,
             mqtt_tls=False,
             wired_chip="/dev/gpiochip0",
@@ -73,9 +67,6 @@ def mqtt_password(db: Session, home_id: str) -> str | None:
 def settings_out(db: Session, home_id: str) -> dict[str, Any]:
     row = settings_for(db, home_id)
     return {
-        "webhook_enabled": row.webhook_enabled,
-        "mqtt_enabled": row.mqtt_enabled,
-        "wired_enabled": row.wired_enabled,
         "mqtt_host": row.mqtt_host,
         "mqtt_port": row.mqtt_port,
         "mqtt_username": row.mqtt_username,
@@ -89,9 +80,6 @@ def save_settings(db: Session, home_id: str, body: dict[str, Any]) -> dict[str, 
     row = settings_for(db, home_id)
     db.add(row)
     for key in (
-        "webhook_enabled",
-        "mqtt_enabled",
-        "wired_enabled",
         "mqtt_host",
         "mqtt_port",
         "mqtt_username",
@@ -100,7 +88,7 @@ def save_settings(db: Session, home_id: str, body: dict[str, Any]) -> dict[str, 
     ):
         if key in body and body[key] is not None:
             setattr(row, key, body[key] if body[key] != "" else None)
-    if row.mqtt_enabled and not row.mqtt_host:
+    if "mqtt_host" in body and not row.mqtt_host:
         raise InputError(422, "enter the MQTT broker's address")
     if body.get("mqtt_password") is not None:
         try:
@@ -191,7 +179,7 @@ def _card(db: Session, trigger: InputTrigger, room: str | None) -> Device:
     if device is None:
         device = Device(
             home_id=trigger.home_id,
-            integration=INTEGRATION,
+            integration=INTEGRATIONS[trigger.source],
             external_id=trigger.id,
             type="sensor",
             name=trigger.name,
@@ -255,9 +243,10 @@ def listed(db: Session, home_id: str) -> list[InputTrigger]:
 
 
 def source_on(db: Session, trigger: InputTrigger) -> bool:
-    return bool(
-        getattr(settings_for(db, trigger.home_id), SOURCE_SWITCH[trigger.source])
-    )
+    """Its kind's integration is on."""
+    from app.features import integration_enabled
+
+    return integration_enabled(db, trigger.home_id, INTEGRATIONS[trigger.source])
 
 
 def change(

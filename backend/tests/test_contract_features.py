@@ -27,6 +27,9 @@ INTEGRATION_IDS = [
     "ratgdo",
     "frigate",
     "google_nest",
+    "url_inputs",
+    "mqtt_inputs",
+    "wired_inputs",
 ]
 
 

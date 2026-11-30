@@ -33,7 +33,7 @@ class DevicesView {
     this.limits = Object.fromEntries(limits.map((l) => [l.device_type, l]));
     this.integrationsOn = new Set(integrations.filter((i) => i.enabled).map((i) => i.id));
     for (const device of devices) {
-      device.integrationOn = device.integration === 'inputs' || this.integrationsOn.has(device.integration); // inputs: always on
+      device.integrationOn = this.integrationsOn.has(device.integration);
       // A TV that does not answer is greyed out like an offline device; one
       // with a MAC address can still be turned on (Wake-on-LAN).
       device.reachable = !(device.type === 'tv' && device.state && device.state.reachable === false);
@@ -175,7 +175,7 @@ class DevicesView {
     if (device.type === 'water_heater') card.append(...heaterExtras(this, device, state));
     if (device.type === 'garage_door') card.append(...garageExtras(this, device, state).filter(Boolean));
     if (device.type === 'thermostat') card.append(...thermostatExtras(this, device, state));
-    if (device.type === 'sensor') card.append(device.integration === 'inputs' ? inputStatus(state) : this.readings(state));
+    if (device.type === 'sensor') card.append(/_inputs$/.test(device.integration) ? inputStatus(state) : this.readings(state));
     if (device.type === 'camera' && device.integration === 'google_nest') card.append(cameraSeen(state));
     return card;
   }

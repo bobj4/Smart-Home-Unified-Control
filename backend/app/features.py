@@ -97,6 +97,30 @@ INTEGRATIONS: tuple[Integration, ...] = (
         False,
         True,
     ),
+    Integration(
+        "url_inputs",
+        "URL Inputs",
+        "Alarm relays and other contacts from network modules (Shelly, ESPHome...)"
+        " calling a secret address: sensors that run scenes and alert.",
+        False,
+        True,
+    ),
+    Integration(
+        "mqtt_inputs",
+        "MQTT Inputs",
+        "Alarm relays and other contacts from your MQTT broker: sensors that run"
+        " scenes and alert.",
+        False,
+        True,
+    ),
+    Integration(
+        "wired_inputs",
+        "Wired Inputs",
+        "Alarm relays and other contacts wired to this server's GPIO: sensors that"
+        " run scenes and alert.",
+        False,
+        True,
+    ),
 )
 BY_ID = {i.id: i for i in INTEGRATIONS}
 

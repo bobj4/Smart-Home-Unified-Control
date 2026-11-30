@@ -1,5 +1,6 @@
-"""Inputs (app/inputs.py): their settings and list (admins, Admin >
-Schedules and Scenes > Inputs), and the address network modules call."""
+"""Inputs (app/inputs.py): their settings and list (admins, Settings >
+Integrations: URL, MQTT and Wired Inputs), and the address network modules
+call."""
 
 import time
 from typing import Annotated, Any, Literal
@@ -26,9 +27,6 @@ Text = Annotated[str, Field(max_length=255)]
 
 class SettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    webhook_enabled: StrictBool | None = None
-    mqtt_enabled: StrictBool | None = None
-    wired_enabled: StrictBool | None = None
     mqtt_host: (
         Annotated[str, Field(max_length=255, pattern=r"^$|^[A-Za-z0-9.\-:\[\]]+$")]
         | None
@@ -230,7 +228,7 @@ def _hook(token: str, state: str, db: Session) -> dict[str, Any]:
     if len(token) < 30 or len(token) > 100:
         raise HTTPException(404, "Not found")
     trigger = inputs.by_token(db, token)
-    if trigger is None or not inputs.settings_for(db, trigger.home_id).webhook_enabled:
+    if trigger is None or not inputs.source_on(db, trigger):
         raise HTTPException(404, "Not found")
     now = time.monotonic()
     recent = [t for t in _calls.get(trigger.id, []) if now - t < 60]

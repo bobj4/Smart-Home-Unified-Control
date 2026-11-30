@@ -41,8 +41,9 @@ password, then click **Log in**.
 ## Devices
 
 Every device, grouped by room. Rooms fold shut, can be arranged (**Edit
-layout**, separately for phones and wide screens) and filtered by type or
-"on only". The page updates by itself.
+layout**, separately for phones and wide screens) and filtered: the search
+box, and a drop-down of check boxes for the types to show (none ticked: all)
+with **On only** or **Off only**. The page updates by itself.
 
 - **Lights**: power, and **Light settings** for brightness, white
   temperature and color.
@@ -91,9 +92,9 @@ layout**, separately for phones and wide screens) and filtered by type or
   by hand since stays as it is). Running the scene again within 12 hours keeps the first
   "before". Anyone who can run the scene can reset it.
 
-**Inputs** (Settings › Admin › Schedules and Scenes › Inputs, admins): an
-alarm relay's output (or any contact) by URL from a network module, over
-MQTT, or wired to the server. Each shows as a sensor card, can run a scene
+**Inputs** (Settings › Integrations: URL Inputs, MQTT Inputs, Wired
+Inputs; admins): an alarm relay's output (or any contact) by URL from a
+network module, over MQTT, or wired to the server. Each shows as a sensor card, can run a scene
 when it triggers and another when it clears, and can alert ("An input
 triggers" in My Account › Alerts). Setup: docs/INPUTS.md.
 
@@ -161,6 +162,8 @@ devices):
   Device Access, the only way in. Setup (about 15 minutes) is in the panel
   and in docs/NEST.md; then **Sign in with Google** and paste back the
   address Google lands on.
+- **URL Inputs**, **MQTT Inputs**, **Wired Inputs**: alarm relays and
+  other contacts (see Schedules and Scenes, and docs/INPUTS.md).
 - **ratgdo garage doors**: added by address.
 - **Frigate cameras**: the Frigate server's address and login, and which
   detections send a camera alert.

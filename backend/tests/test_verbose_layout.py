@@ -132,7 +132,7 @@ def test_layout_defaults_to_thermostats_first(client, owner, login):
     assert r.json() == {
         "room_order": ["Thermostats"],
         "collapsed": [],
-        "filters": {"text": "", "type": "", "on": False},
+        "filters": {"text": "", "types": [], "on": False, "off": False},
         "screen": "wide",
         "thermostats_apart": False,
         "doors_apart": False,

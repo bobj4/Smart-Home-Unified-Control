@@ -232,6 +232,11 @@ class HomeSettings {
     if (ratgdoRow && ratgdoRow.enabled && this.app.can('operator')) {
       await new RatgdoPanel(this.app).render(container);
     }
+    // Inputs (alarm relays and other contacts): one panel per kind (inputs.js).
+    for (const [source, id] of [['webhook', 'url_inputs'], ['mqtt', 'mqtt_inputs'], ['wired', 'wired_inputs']]) {
+      const row = rows.find((r) => r.id === id);
+      if (row && row.enabled && this.app.can('admin')) await new InputsPanel(this.app, source).render(container);
+    }
     const nestRow = rows.find((row) => row.id === 'google_nest');
     if (nestRow && nestRow.enabled && this.app.can('operator')) await new NestPanel(this.app).render(container);
     const rokuRow = rows.find((row) => row.id === 'roku_tv');

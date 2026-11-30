@@ -711,19 +711,16 @@ class ScheduleSettings(Base):
 
 
 class InputSettings(Base):
-    """A home's inputs (Admin > Schedules and Scenes > Inputs): which kinds
-    are on (by URL, over MQTT, wired to the server), the MQTT broker (its
-    password in the credentials vault, "mqtt_inputs") and the GPIO chip.
-    See app/inputs.py."""
+    """A home's input settings: the MQTT broker (Integrations > MQTT Inputs;
+    its password in the credentials vault, "mqtt_inputs") and the GPIO chip
+    (Wired Inputs). Each kind is turned on as its own integration. See
+    app/inputs.py."""
 
     __tablename__ = "input_settings"
 
     home_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("homes.id", ondelete="CASCADE"), primary_key=True
     )
-    webhook_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    mqtt_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    wired_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     mqtt_host: Mapped[str | None] = mapped_column(String(255))
     mqtt_port: Mapped[int] = mapped_column(Integer, default=1883)
     mqtt_username: Mapped[str | None] = mapped_column(String(255))
