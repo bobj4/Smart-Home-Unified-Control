@@ -50,7 +50,7 @@ class ScheduleSettingsPanel {
       source,
       sun,
       field('Who may make and change scenes and schedules', editors),
-      settingRow('Pause every schedule', 'Going away, say. Scenes still run when pressed.', paused),
+      settingRow('Pause every schedule', 'Away Mode (Scenes still run when pressed)', paused),
       note,
       el('button', { type: 'submit', testid: 'schedule-settings-save', text: 'Save' }),
     ];
