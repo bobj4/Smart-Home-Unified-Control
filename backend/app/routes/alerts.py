@@ -30,6 +30,7 @@ Kind = Literal[
     "filter",
     "doorbell",
     "nest",
+    "input",
 ]
 
 

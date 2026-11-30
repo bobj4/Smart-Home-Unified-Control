@@ -90,6 +90,8 @@ class SchedulesView {
         el('button', { type: 'button', testid: 'scene-run', text: 'Run', onclick: () => this.act(() => this.app.api.runScene(home, s.id), (r) => this.ranText(s.name, r)) }),
         // Reset: put back what its last run changed (until it is used).
         s.can_reset ? el('button', { type: 'button', className: 'secondary', testid: 'scene-reset', text: 'Reset', title: 'Put back what this scene changed', onclick: () => this.act(() => this.app.api.resetScene(home, s.id), (r) => this.resetText(s.name, r)) }) : '',
+        // Its lights are flashing (0 times: until stopped).
+        s.flashing ? el('button', { type: 'button', className: 'secondary', testid: 'scene-stop-flashing', text: 'Stop flashing', onclick: () => this.act(() => this.app.api.stopSceneFlashing(home, s.id), (r) => (r.stopped ? `${s.name}: flashing stopped.` : `${s.name}: no longer flashing.`)) }) : '',
       ]),
       canEdit ? el('div', { className: 'row' }, [
         el('button', { type: 'button', className: 'secondary', testid: 'scene-edit', text: 'Change', onclick: () => this.editor.scene(s) }),

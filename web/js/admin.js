@@ -45,7 +45,12 @@ class AdminSection {
     nestSections(rules);
     nestSections(twoFactor);
     await new MotdPanel(this.app).render(container);
-    await new ScheduleSettingsPanel(this.app).render(container);
+    // Schedules and Scenes: its settings, then the inputs that can run scenes.
+    const schedules = groupSections('Schedules and Scenes', 'schedules-group', []);
+    container.append(schedules);
+    await new ScheduleSettingsPanel(this.app).render(schedules);
+    await new InputsPanel(this.app).render(schedules); // alarm relays and other inputs
+    nestSections(schedules);
     container.append(this.emailForm(email), this.httpsBox);
   }
 

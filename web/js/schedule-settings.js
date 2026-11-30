@@ -55,7 +55,7 @@ class ScheduleSettingsPanel {
       el('button', { type: 'submit', testid: 'schedule-settings-save', text: 'Save' }),
     ];
     const target = form || el('form', { className: 'subpanel', testid: 'schedule-settings' });
-    target.replaceChildren(target.querySelector(':scope > h3') || el('h3', { text: 'Schedules and Scenes' }), ...parts);
+    target.replaceChildren(target.querySelector(':scope > h3') || el('h3', { text: 'Time zone, location and pausing' }), ...parts);
     target.save = () => {
       const numbers = place.value.split(/[,\s]+/).filter(Boolean).map(Number);
       if (place.value.trim() && (numbers.length !== 2 || numbers.some(Number.isNaN))) {

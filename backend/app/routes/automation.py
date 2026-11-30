@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import automation, scene_reset
+from app import automation, flash, scene_reset
 from app.audit import record_event
 from app.authorization import require_role
 from app.automation import AutomationError
@@ -200,6 +200,19 @@ def reset_scene(
     return scene_reset.reset(db, scene, user.id)
 
 
+@router.post("/scenes/{scene_id}/stop-flashing", dependencies=[Depends(require_csrf)])
+def stop_flashing(
+    home_id: str,
+    scene_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    """Stop the scene's flashing lights (they end on or off as they were)."""
+    require_role(db, user.id, home_id)
+    scene = automation.home_scene(db, home_id, scene_id)
+    return {"stopped": flash.stop_scene(home_id, scene.id)}
+
+
 # ------------------------------------------------------------ schedules
 
 
@@ -345,7 +358,12 @@ def guest_scenes(
         select(Scene).where(Scene.home_id == home_id).order_by(Scene.name)
     )
     return [
-        {"id": s.id, "name": s.name, "can_reset": scene_reset.can_reset(s)}
+        {
+            "id": s.id,
+            "name": s.name,
+            "can_reset": scene_reset.can_reset(s),
+            "flashing": s.id in flash.flashing_scenes(home_id),
+        }
         for s in scenes
     ]
 
@@ -381,3 +399,18 @@ def guest_reset_scene(
         raise HTTPException(409, "nothing to put back: the scene has not run since")
     result = scene_reset.reset(db, scene, user.id)
     return {"done": result["done"], "failed": len(result["failed"])}
+
+
+@guest_router.post(
+    "/scenes/{scene_id}/stop-flashing", dependencies=[Depends(require_csrf)]
+)
+def guest_stop_flashing(
+    home_id: str,
+    scene_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    if not require_guest(db, user, home_id).scenes:
+        raise HTTPException(403, "Forbidden")
+    scene = automation.home_scene(db, home_id, scene_id)
+    return {"stopped": flash.stop_scene(home_id, scene.id)}

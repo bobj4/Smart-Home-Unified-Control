@@ -341,7 +341,9 @@ def test_guests_run_scenes_only_when_allowed(
         headers=csrf(client),
     )
     assert r.status_code == 200, r.text
-    listed = [{"id": scene["id"], "name": "Lamp on", "can_reset": False}]
+    listed = [
+        {"id": scene["id"], "name": "Lamp on", "can_reset": False, "flashing": False}
+    ]
     assert them.get(guest_base).json() == listed
     r = them.post(f"{guest_base}/{scene['id']}/run", headers=csrf(them))
     assert r.json() == {"done": 1, "failed": 0}

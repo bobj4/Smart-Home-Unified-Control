@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import credentials, neighbors, tv_pending
+from app import credentials, flash, neighbors, tv_pending
 from app.audit import record_event
 from app.authorization import require_role
 from app.db_config import get_db
@@ -437,7 +437,9 @@ def apply_command(
     db: Session, device: Device, body: DeviceCommand, audit: dict[str, Any]
 ) -> dict[str, Any]:
     """Validate, send to the real device, store and audit one command.
-    Raises CommandRejected (nothing changed). Used for groups too."""
+    Raises CommandRejected (nothing changed). Used for groups too. A light
+    that is flashing stops (app/flash.py) and keeps what it is told."""
+    flash.release(device.id)
     details = {"device_id": device.id, "command": body.command, "payload": body.payload}
     try:
         state = _new_state(db, device, body)

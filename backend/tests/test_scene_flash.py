@@ -1,5 +1,5 @@
-"""A scene step that flashes lights: how many times, how long a flash
-lasts and how long between, after the scene's other steps, in the
+"""A scene step that flashes lights: how many times (0: until stopped),
+how long a flash lasts and how long between, after the scene's other steps, in the
 background; each light ends on or off as it was. (The flashing itself is
 run here without waiting.)"""
 
@@ -21,26 +21,33 @@ FLASH = {"times": 2, "on_seconds": 1.5, "off_seconds": 0.5}
 def flashes(monkeypatch):
     """Flashing runs at once, in the test (no thread, no waiting), with the
     switching it did and the pauses it took."""
-    seen = {"pauses": [], "switches": []}
+    seen = {"pauses": [], "switches": [], "stop_after": None, "during": None}
     real_switch = flash._switch
 
     def switch(db, device, on):
         seen["switches"].append((device.name, on))
         return real_switch(db, device, on)
 
-    def now(home_id, ids, payload, user_id):
-        flash._flash(home_id, ids, payload, user_id, sleep=seen["pauses"].append)
-
     class Inline:
         def __init__(self, target, args, daemon):
-            self.target, self.args = target, args
+            self.args = args
 
         def start(self):
-            now(*self.args)
+            run_id, run, ids, payload, user_id = self.args
+
+            def wait(seconds):
+                seen["pauses"].append(seconds)
+                if seen["during"] and len(seen["pauses"]) == 3:
+                    seen["during"](run)
+                if seen["stop_after"] and len(seen["pauses"]) >= seen["stop_after"]:
+                    run.stop.set()
+                return run.stop.is_set()
+
+            flash._flash(run_id, run, ids, payload, user_id, wait=wait)
 
     monkeypatch.setattr(flash, "_switch", switch)
     monkeypatch.setattr(flash.threading, "Thread", Inline)
-    flash._busy.clear()
+    flash._runs.clear()
     return seen
 
 
@@ -50,8 +57,14 @@ def test_flash_step_checks():
         "on_seconds": 1.0,
         "off_seconds": 2.2,
     }
+    unlimited = {"times": 0, "on_seconds": 10, "off_seconds": 10}
+    assert flash.check(unlimited) == {
+        **unlimited,
+        "on_seconds": 10.0,
+        "off_seconds": 10.0,
+    }
     for bad in (
-        {"times": 0, "on_seconds": 1, "off_seconds": 1},
+        {"times": -1, "on_seconds": 1, "off_seconds": 1},
         {"times": 21, "on_seconds": 1, "off_seconds": 1},
         {"times": 2, "on_seconds": 0.1, "off_seconds": 1},
         {"times": 2, "on_seconds": 1, "off_seconds": 11},
@@ -123,13 +136,11 @@ def test_scene_flashes_after_its_other_steps(
     assert flashes["pauses"] == [0.5, 1.5, 0.5, 1.5]
     # Back as they were: the lamp on, the porch off.
     assert state(db, lamp)["on"] is True and state(db, porch)["on"] is False
-    assert flash._busy == set()
+    assert flash._runs == {}
 
 
 def test_a_light_already_flashing_is_left_to_finish(monkeypatch):
     started = []
-    flash._busy.clear()
-    flash._busy.add("a")
 
     class Noted:
         def __init__(self, target, args, daemon):
@@ -138,10 +149,74 @@ def test_a_light_already_flashing_is_left_to_finish(monkeypatch):
         def start(self):
             started.append(self.args)
 
+    flash._runs.clear()
+    flash._runs["x"] = flash.Run("h", None, {"a"})
     monkeypatch.setattr(flash.threading, "Thread", Noted)
     assert flash.start("h", ["a", "b", "b"], FLASH, None) == ["b"]
-    assert started[0][1] == ["b"]
-    flash._busy.clear()
+    assert started[0][2] == ["b"]
+    flash._runs.clear()
+
+
+def test_until_stopped(client, db, owner, login, csrf, make_device, flashes):
+    lamp = make_device(owner.home_id, name="Lamp")
+    porch = make_device(owner.home_id, name="Porch")
+    for device_id in (lamp, porch):
+        put_state(db, device_id, on=False)
+    assert login(client, owner).status_code == 200
+    forever = {"times": 0, "on_seconds": 1, "off_seconds": 1}
+    made = scene(
+        client,
+        csrf,
+        owner.home_id,
+        [
+            {"kind": "device", "id": lamp, "command": "flash", "payload": forever},
+            {"kind": "device", "id": porch, "command": "flash", "payload": forever},
+        ],
+    )
+
+    def someone_turns_the_porch_on(run):
+        assert flash.flashing_scenes(owner.home_id) == {made["id"]}
+        listed = client.get(base(owner.home_id)).json()["scenes"][0]
+        assert listed["flashing"] is True
+        r = client.post(
+            f"/api/v1/homes/{owner.home_id}/devices/{porch}/command",
+            json={"command": "turn_on", "payload": {}},
+            headers=csrf(client),
+        )
+        assert r.status_code == 200, r.text
+
+    flashes["during"] = someone_turns_the_porch_on
+    flashes["stop_after"] = 9  # Stop flashing, in effect
+    run = base(owner.home_id, f"/scenes/{made['id']}/run")
+    assert client.post(run, headers=csrf(client)).json()["done"] == 2
+    assert len(flashes["pauses"]) == 9  # it kept going until stopped
+    # The porch: on, off, on, then let go when someone switched it.
+    assert [on for name, on in flashes["switches"] if name == "Porch"] == [
+        True,
+        False,
+        True,
+    ]
+    assert state(db, porch)["on"] is True  # what it was told, not put back
+    assert state(db, lamp)["on"] is False  # back as it was
+    assert client.get(base(owner.home_id)).json()["scenes"][0]["flashing"] is False
+
+
+def test_stop_flashing_button_route(client, db, owner, login, csrf, make_device):
+    lamp = make_device(owner.home_id, name="Lamp")
+    assert login(client, owner).status_code == 200
+    made = scene(
+        client,
+        csrf,
+        owner.home_id,
+        [{"kind": "device", "id": lamp, "command": "turn_on", "payload": {}}],
+    )
+    flash._runs.clear()
+    run = flash.Run(owner.home_id, made["id"], {lamp})
+    flash._runs["r"] = run
+    stop = base(owner.home_id, f"/scenes/{made['id']}/stop-flashing")
+    assert client.post(stop, headers=csrf(client)).json() == {"stopped": 1}
+    assert run.stop.is_set()
+    flash._runs.clear()
 
 
 def test_group_flash(client, db, owner, login, csrf, make_device, flashes):
