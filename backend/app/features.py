@@ -121,6 +121,14 @@ INTEGRATIONS: tuple[Integration, ...] = (
         False,
         True,
     ),
+    Integration(
+        "zigbee2mqtt",
+        "Zigbee2MQTT",
+        "Zigbee lights, plugs and sensors from your Zigbee2MQTT, through its MQTT"
+        " broker.",
+        False,
+        True,
+    ),
 )
 BY_ID = {i.id: i for i in INTEGRATIONS}
 

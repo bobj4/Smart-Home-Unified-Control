@@ -35,7 +35,8 @@ STATES = {
     "person": ("home", "away"),
     "input": ("triggered", "clear"),
 }
-INPUT_INTEGRATIONS = ("url_inputs", "mqtt_inputs", "wired_inputs")
+# inputs, and Zigbee sensors (contact, motion, leak...)
+INPUT_INTEGRATIONS = ("url_inputs", "mqtt_inputs", "wired_inputs", "zigbee2mqtt")
 
 
 class ConditionError(ValueError):
@@ -48,6 +49,7 @@ def _input_card(db: Session, home_id: str, device_id: str) -> Device | None:
         device is None
         or device.home_id != home_id
         or device.integration not in INPUT_INTEGRATIONS
+        or device.type != "sensor"
     ):
         return None
     return device

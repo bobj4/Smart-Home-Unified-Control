@@ -156,4 +156,16 @@ Object.assign(SmartHomeAPI.prototype, {
   checkIn(homeId, body) {
     return this.post(`/homes/${enc(homeId)}/presence/check-in`, body);
   },
+  getZigbee(homeId) {
+    return this.get(`/homes/${enc(homeId)}/integrations/zigbee2mqtt`);
+  },
+  saveZigbee(homeId, body) {
+    return this.put(`/homes/${enc(homeId)}/integrations/zigbee2mqtt/broker`, body);
+  },
+  removeZigbee(homeId) {
+    return this.del(`/homes/${enc(homeId)}/integrations/zigbee2mqtt/broker`);
+  },
+  zigbeePermitJoin(homeId) {
+    return this.post(`/homes/${enc(homeId)}/integrations/zigbee2mqtt/permit-join`);
+  },
 });

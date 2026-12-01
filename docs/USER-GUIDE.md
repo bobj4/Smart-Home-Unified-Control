@@ -181,6 +181,11 @@ devices):
 - **URL Inputs**, **MQTT Inputs**, **Wired Inputs**: alarm relays and
   other contacts (see Schedules and Scenes, and docs/INPUTS.md).
 - **ratgdo garage doors**: added by address.
+- **Zigbee2MQTT**: the MQTT broker your Zigbee2MQTT uses (and its base
+  topic); its lights, plugs and sensors then appear by themselves, named as
+  in Zigbee2MQTT. **Allow new devices to join** opens pairing for 4
+  minutes. Contact, motion and leak sensors show Open / Closed (and so on)
+  and can be "Only when" conditions. See docs/ZIGBEE2MQTT.md.
 - **Frigate cameras**: the Frigate server's address and login, and which
   detections send a camera alert.
 - **Demo Devices**: simulated devices for trying the app.

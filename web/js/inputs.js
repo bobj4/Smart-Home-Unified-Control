@@ -12,7 +12,7 @@ const INPUT_SOURCES = { webhook: 'By URL (network module)', mqtt: 'MQTT', wired:
 function inputStatus(state) {
   const on = state.input === 'Triggered';
   const since = state.since ? ` · since ${new Date(state.since).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '';
-  return el('p', { className: on ? 'warning' : 'muted', testid: 'input-status', text: `${state.input || 'Clear'}${since}` });
+  return el('p', { className: on ? 'warning' : 'muted', testid: 'input-status', text: `${state.label || state.input || 'Clear'}${since}` });
 }
 
 const INPUT_PANELS = {
