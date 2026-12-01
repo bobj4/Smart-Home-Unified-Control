@@ -26,6 +26,8 @@ from app.rheem_home import send_command as send_rheem_command
 from app.roku_home import RokuUnavailable
 from app.roku_home import send_tv_command as send_roku_command
 from app.samsung_home import SamsungUnavailable, send_tv_command
+from app.shelly_home import ShellyUnavailable
+from app.shelly_home import send_command as send_shelly_command
 from app.sonos_home import SonosUnavailable
 from app.sonos_home import send_command as send_sonos_command
 from app.verbose import ms_since, note_apart
@@ -62,6 +64,7 @@ def send_to_device(
         "wiz",
         "govee",
         "sonos",
+        "shelly",
     ):
         return  # simulated: nothing to send
     start = time.monotonic()
@@ -156,4 +159,9 @@ def _send(
         try:
             send_sonos_command(db, device, command, payload, state)
         except SonosUnavailable as error:
+            raise DeviceUnavailable(error.status_code, error.reason) from None
+    elif device.integration == "shelly":
+        try:
+            send_shelly_command(db, device, command, state)
+        except ShellyUnavailable as error:
             raise DeviceUnavailable(error.status_code, error.reason) from None

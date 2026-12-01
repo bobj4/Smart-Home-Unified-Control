@@ -34,6 +34,7 @@ INTEGRATION_IDS = [
     "wiz",
     "govee",
     "sonos",
+    "shelly",
 ]
 
 

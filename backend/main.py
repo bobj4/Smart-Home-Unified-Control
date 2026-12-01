@@ -62,6 +62,7 @@ from app.routes import (
     safety_limits,
     samsung,
     setup_steps,
+    shelly,
     sonos,
     thermostat,
     thermostat_access,
@@ -218,6 +219,7 @@ app.include_router(zigbee.router)
 for lan_router in lan_lights.routers:
     app.include_router(lan_router)
 app.include_router(sonos.router)
+app.include_router(shelly.router)
 app.include_router(rheem.usage_router)
 app.include_router(thermostat.router)
 app.include_router(login_times.router)

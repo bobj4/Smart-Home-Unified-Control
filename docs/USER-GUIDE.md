@@ -196,6 +196,9 @@ devices):
   In a scene, a speaker's **Announce** step says the words (chime first if
   ticked). Settings › Admin › Schedules and Scenes: **When a doorbell rings
   (Google Nest), run** a scene. See docs/SONOS.md.
+- **Shelly**: **Find Shelly devices on my network**, or **Add by address**.
+  Relays and plugs switch; their power, and meters' (EM, Pro 3EM), show on
+  the **Energy** window. See docs/SHELLY.md.
 - **Frigate cameras**: the Frigate server's address and login, and which
   detections send a camera alert.
 - **Demo Devices**: simulated devices for trying the app.
