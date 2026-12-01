@@ -45,6 +45,7 @@ from app.routes import (
     inputs,
     integrations,
     kasa,
+    lan_lights,
     layout,
     lg,
     login_failures,
@@ -213,6 +214,8 @@ app.include_router(inputs.router)
 app.include_router(inputs.hooks)
 app.include_router(presence.router)
 app.include_router(zigbee.router)
+for lan_router in lan_lights.routers:
+    app.include_router(lan_router)
 app.include_router(rheem.usage_router)
 app.include_router(thermostat.router)
 app.include_router(login_times.router)

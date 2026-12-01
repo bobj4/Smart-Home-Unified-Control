@@ -168,4 +168,13 @@ Object.assign(SmartHomeAPI.prototype, {
   zigbeePermitJoin(homeId) {
     return this.post(`/homes/${enc(homeId)}/integrations/zigbee2mqtt/permit-join`);
   },
+  getLanLights(homeId, brand) {
+    return this.get(`/homes/${enc(homeId)}/integrations/${enc(brand)}`);
+  },
+  discoverLanLights(homeId, brand) {
+    return this.post(`/homes/${enc(homeId)}/integrations/${enc(brand)}/discover`);
+  },
+  addLanLight(homeId, brand, host) {
+    return this.post(`/homes/${enc(homeId)}/integrations/${enc(brand)}/devices`, { host });
+  },
 });

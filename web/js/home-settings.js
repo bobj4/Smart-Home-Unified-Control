@@ -244,9 +244,10 @@ class HomeSettings {
       await new RokuPanel(this.app).render(container);
     }
     // Newer integrations: [id, panel class, who sees it].
-    for (const [id, Panel, role] of [['zigbee2mqtt', Zigbee2MqttPanel, 'operator']]) {
+    const newer = [['zigbee2mqtt', Zigbee2MqttPanel, 'operator'], ['wiz', LanLightsPanel, 'operator', 'wiz'], ['govee', LanLightsPanel, 'operator', 'govee']];
+    for (const [id, Panel, role, arg] of newer) {
       const row = rows.find((r) => r.id === id);
-      if (row && row.enabled && this.app.can(role)) await new Panel(this.app).render(container);
+      if (row && row.enabled && this.app.can(role)) await new Panel(this.app, arg).render(container);
     }
 
   }
