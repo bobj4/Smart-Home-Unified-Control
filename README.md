@@ -32,6 +32,8 @@ through the backend's permission checks and device safety limits.
   SmartThings API plan).
 - **ratgdo** garage door openers (open, close, stop)
 - **Frigate** cameras and events
+- **Zigbee2MQTT**: Zigbee lights, plugs and sensors (contact, motion, leak,
+  temperature) through its MQTT broker (docs/ZIGBEE2MQTT.md)
 - **Demo Devices** to try the app without hardware
 
 ## Features

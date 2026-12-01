@@ -25,6 +25,8 @@ from app.roku_home import RokuUnavailable
 from app.roku_home import send_tv_command as send_roku_command
 from app.samsung_home import SamsungUnavailable, send_tv_command
 from app.verbose import ms_since, note_apart
+from app.zigbee2mqtt import Zigbee2MqttUnavailable
+from app.zigbee2mqtt import send_command as send_z2m_command
 
 
 class DeviceUnavailable(Exception):
@@ -52,6 +54,7 @@ def send_to_device(
         "ratgdo",
         "cync",
         "google_nest",
+        "zigbee2mqtt",
     ):
         return  # simulated: nothing to send
     start = time.monotonic()
@@ -131,4 +134,9 @@ def _send(
         try:
             send_nest_command(db, device, command, payload, state)
         except NestUnavailable as error:
+            raise DeviceUnavailable(error.status_code, error.reason) from None
+    elif device.integration == "zigbee2mqtt":
+        try:
+            send_z2m_command(db, device, command, state)
+        except Zigbee2MqttUnavailable as error:
             raise DeviceUnavailable(error.status_code, error.reason) from None

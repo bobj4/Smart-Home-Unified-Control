@@ -21,6 +21,7 @@ from app import (
     neighbors,
     presence_watch,
     refresh,
+    zigbee2mqtt,
 )
 from app.db_config import settings
 from app.headers import SecurityHeadersMiddleware
@@ -66,6 +67,7 @@ from app.routes import (
     tv_sources,
     user_info,
     verbose,
+    zigbee,
 )
 from app.routes import alerts as alerts_routes
 from app.routes import automation as automation_routes
@@ -125,6 +127,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if settings.REFRESH_SECONDS > 0
         else None
     )
+    # Zigbee2MQTT: each home's broker connection (app/zigbee2mqtt.py).
+    zigbee_bridges = (
+        asyncio.create_task(zigbee2mqtt.run_forever())
+        if settings.REFRESH_SECONDS > 0
+        else None
+    )
     # Schedules and Scenes: the server runs schedules when they are due.
     schedules = (
         asyncio.create_task(automation.run_forever())
@@ -145,6 +153,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         hue_stream,
         watching_inputs,
         watching_phones,
+        zigbee_bridges,
         schedules,
         backups,
     ):
@@ -203,6 +212,7 @@ app.include_router(nest.router)
 app.include_router(inputs.router)
 app.include_router(inputs.hooks)
 app.include_router(presence.router)
+app.include_router(zigbee.router)
 app.include_router(rheem.usage_router)
 app.include_router(thermostat.router)
 app.include_router(login_times.router)

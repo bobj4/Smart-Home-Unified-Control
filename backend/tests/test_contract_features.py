@@ -30,6 +30,7 @@ INTEGRATION_IDS = [
     "url_inputs",
     "mqtt_inputs",
     "wired_inputs",
+    "zigbee2mqtt",
 ]
 
 

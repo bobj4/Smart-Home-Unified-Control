@@ -175,7 +175,7 @@ class DevicesView {
     if (device.type === 'water_heater') card.append(...heaterExtras(this, device, state));
     if (device.type === 'garage_door') card.append(...garageExtras(this, device, state).filter(Boolean));
     if (device.type === 'thermostat') card.append(...thermostatExtras(this, device, state));
-    if (device.type === 'sensor') card.append(/_inputs$/.test(device.integration) ? inputStatus(state) : this.readings(state));
+    if (device.type === 'sensor') card.append(/_inputs$/.test(device.integration) || state.input ? inputStatus(state) : this.readings(state));
     if (device.type === 'camera' && device.integration === 'google_nest') card.append(cameraSeen(state));
     return card;
   }
