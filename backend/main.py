@@ -68,6 +68,7 @@ from app.routes import (
     thermostat_access,
     tv_scan,
     tv_sources,
+    ups,
     user_info,
     verbose,
     zigbee,
@@ -220,6 +221,7 @@ for lan_router in lan_lights.routers:
     app.include_router(lan_router)
 app.include_router(sonos.router)
 app.include_router(shelly.router)
+app.include_router(ups.router)
 app.include_router(rheem.usage_router)
 app.include_router(thermostat.router)
 app.include_router(login_times.router)

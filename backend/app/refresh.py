@@ -33,6 +33,7 @@ from app import (
     tv_pending,
     tv_power,
     tv_sources,
+    ups_home,
     verbose,
 )
 from app.db_config import SessionLocal
@@ -171,6 +172,7 @@ def refresh_all(db: Session) -> None:
             (lan_lights.refresh, "wiz and govee"),
             (sonos_home.refresh, "sonos"),
             (shelly_home.refresh, "shelly"),
+            (ups_home.refresh, "ups"),
         )
         for step, integration in steps:
             start = time.monotonic()

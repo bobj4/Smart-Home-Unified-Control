@@ -50,7 +50,7 @@ function deviceKindLabel(device) {
 const BRAND_NAMES = {
   simulated: 'Demo', cync: 'GE Cync', hue: 'Philips Hue', kasa: 'TP-Link Kasa', samsung_tv: 'Samsung',
   lg_tv: 'LG', roku_tv: 'Roku', rheem_econet: 'Rheem EcoNet', ratgdo: 'ratgdo', frigate: 'Frigate',
-  zigbee2mqtt: 'Zigbee2MQTT', wiz: 'WiZ', govee: 'Govee', sonos: 'Sonos', shelly: 'Shelly',
+  zigbee2mqtt: 'Zigbee2MQTT', wiz: 'WiZ', govee: 'Govee', sonos: 'Sonos', shelly: 'Shelly', ups: 'UPS',
 };
 function brandName(integration) {
   return BRAND_NAMES[integration] || typeLabel(integration);

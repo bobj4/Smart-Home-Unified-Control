@@ -192,4 +192,13 @@ Object.assign(SmartHomeAPI.prototype, {
   testSonos(homeId, deviceId, text) {
     return this.post(`/homes/${enc(homeId)}/integrations/sonos/test`, { device_id: deviceId, text });
   },
+  getUps(homeId) {
+    return this.get(`/homes/${enc(homeId)}/integrations/ups/nut`);
+  },
+  saveUps(homeId, body) {
+    return this.put(`/homes/${enc(homeId)}/integrations/ups/nut`, body);
+  },
+  removeUps(homeId) {
+    return this.del(`/homes/${enc(homeId)}/integrations/ups/nut`);
+  },
 });
