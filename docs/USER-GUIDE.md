@@ -199,6 +199,10 @@ devices):
 - **Shelly**: **Find Shelly devices on my network**, or **Add by address**.
   Relays and plugs switch; their power, and meters' (EM, Pro 3EM), show on
   the **Energy** window. See docs/SHELLY.md.
+- **UPS (NUT)** (admins): where the server's NUT (upsd) is; the UPS shows
+  as a card (On mains / On battery / Low battery, battery, time left), and
+  "The power goes out or comes back..." in My Account › Alerts tells you.
+  See docs/UPS.md.
 - **Frigate cameras**: the Frigate server's address and login, and which
   detections send a camera alert.
 - **Demo Devices**: simulated devices for trying the app.

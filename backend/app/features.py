@@ -159,6 +159,14 @@ INTEGRATIONS: tuple[Integration, ...] = (
         False,
         True,
     ),
+    Integration(
+        "ups",
+        "UPS (NUT)",
+        "The server's UPS through Network UPS Tools: alerts when the power goes"
+        " out, comes back, or the battery runs low.",
+        False,
+        True,
+    ),
 )
 BY_ID = {i.id: i for i in INTEGRATIONS}
 

@@ -31,6 +31,7 @@ Kind = Literal[
     "doorbell",
     "nest",
     "input",
+    "ups",
 ]
 
 
@@ -49,7 +50,7 @@ class PrefsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: StrictBool | None = None
     push: StrictBool | None = None
-    kinds: list[Kind] | None = Field(default=None, max_length=6)
+    kinds: list[Kind] | None = Field(default=None, max_length=40)
 
 
 class Keys(BaseModel):

@@ -42,6 +42,8 @@ through the backend's permission checks and device safety limits.
   (docs/SONOS.md)
 - **Shelly** relays, plugs and power meters (EM, Pro 3EM): on/off, and power
   and use today on the Energy window (docs/SHELLY.md)
+- **UPS (NUT)**: the server's UPS through Network UPS Tools; alerts when
+  the power goes out, comes back, or the battery runs low (docs/UPS.md)
 - **Demo Devices** to try the app without hardware
 
 ## Features
