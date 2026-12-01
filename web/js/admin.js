@@ -45,7 +45,10 @@ class AdminSection {
     nestSections(rules);
     nestSections(twoFactor);
     await new MotdPanel(this.app).render(container);
-    await new ScheduleSettingsPanel(this.app).render(container);
+    // Loaded side by side (the page is ready sooner), shown in this order.
+    const parts = [document.createDocumentFragment(), document.createDocumentFragment()];
+    await Promise.all([new ScheduleSettingsPanel(this.app).render(parts[0]), new PresenceAdminPanel(this.app).render(parts[1])]);
+    container.append(...parts);
     container.append(this.emailForm(email), this.httpsBox);
   }
 

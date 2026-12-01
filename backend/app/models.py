@@ -625,6 +625,9 @@ class Scene(Base):
     )
     name: Mapped[str] = mapped_column(String(100))
     steps: Mapped[str] = mapped_column(Text, default="[]")
+    # JSON [{"kind", "state", ...}]: each must hold for it to run
+    # (app/conditions.py)
+    conditions: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
     # Its Reset (app/scene_reset.py): what the devices were like before it
     # ran, JSON {device id: {"aspects", "state"}}; None when nothing to undo.
     before: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -665,6 +668,7 @@ class Schedule(Base):
         String(36), ForeignKey("scenes.id", ondelete="SET NULL")
     )
     steps: Mapped[str] = mapped_column(Text, default="[]")
+    conditions: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
     next_run_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), index=True
     )
@@ -765,6 +769,68 @@ class InputTrigger(Base):
         String(36), ForeignKey("devices.id", ondelete="SET NULL")
     )
     triggered: Mapped[bool] = mapped_column(Boolean, default=False)
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+
+
+class PresenceSettings(Base):
+    """A home's presence settings (Admin > Schedules and Scenes > Presence,
+    app/presence.py): Away Mode on when everyone has left (auto_away) and
+    off when someone comes home; how long a phone may be unseen on the
+    Wi-Fi before its person counts as gone; how near the home a check-in
+    counts as home; the scenes run when the first person arrives and when
+    the last one leaves. someone_home: the last count (None: not counted
+    yet); set_away: presence turned Away Mode on (an arrival turns it off;
+    Away Mode turned on by hand stays)."""
+
+    __tablename__ = "presence_settings"
+
+    home_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("homes.id", ondelete="CASCADE"), primary_key=True
+    )
+    auto_away: Mapped[bool] = mapped_column(Boolean, default=False)
+    away_minutes: Mapped[int] = mapped_column(Integer, default=10)
+    radius_m: Mapped[int] = mapped_column(Integer, default=150)
+    arrive_scene_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("scenes.id", ondelete="SET NULL")
+    )
+    leave_scene_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("scenes.id", ondelete="SET NULL")
+    )
+    someone_home: Mapped[bool | None] = mapped_column(Boolean)
+    set_away: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class Person(Base):
+    """Someone whose coming and going the home follows (app/presence.py):
+    their phone on the home Wi-Fi (its address), the app's check-in (the
+    member it belongs to, user_id), and a manual switch (mode "auto", or
+    "home" or "away" until switched back). home: what was worked out last."""
+
+    __tablename__ = "people"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    home_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("homes.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(100))
+    user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    phone_ip: Mapped[str | None] = mapped_column(String(45))
+    phone_mac: Mapped[str | None] = mapped_column(String(17))
+    mode: Mapped[str] = mapped_column(String(5), default="auto")
+    # The app checks in from their phone (their own choice).
+    app_checkin: Mapped[bool] = mapped_column(Boolean, default=False)
+    wifi_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    checkin_home: Mapped[bool | None] = mapped_column(Boolean)
+    checkin_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    home: Mapped[bool] = mapped_column(Boolean, default=False)
     changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow

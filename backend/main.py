@@ -19,6 +19,7 @@ from app import (
     init_db,
     input_watch,
     neighbors,
+    presence_watch,
     refresh,
 )
 from app.db_config import settings
@@ -52,6 +53,7 @@ from app.routes import (
     members,
     motd,
     nest,
+    presence,
     ratgdo,
     rheem,
     roku,
@@ -117,6 +119,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if settings.REFRESH_SECONDS > 0
         else None
     )
+    # Presence: phones on the home Wi-Fi (app/presence_watch.py).
+    watching_phones = (
+        asyncio.create_task(presence_watch.run_forever())
+        if settings.REFRESH_SECONDS > 0
+        else None
+    )
     # Schedules and Scenes: the server runs schedules when they are due.
     schedules = (
         asyncio.create_task(automation.run_forever())
@@ -136,6 +144,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         watching,
         hue_stream,
         watching_inputs,
+        watching_phones,
         schedules,
         backups,
     ):
@@ -193,6 +202,7 @@ app.include_router(rheem.router)
 app.include_router(nest.router)
 app.include_router(inputs.router)
 app.include_router(inputs.hooks)
+app.include_router(presence.router)
 app.include_router(rheem.usage_router)
 app.include_router(thermostat.router)
 app.include_router(login_times.router)

@@ -54,7 +54,13 @@ How to use each page: [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
   the home's address, which it then follows), who may edit, and can pause
   every schedule. Devices' own schedules (thermostats, water
   heaters) still live on their cards. Scenes can flash lights (a number of
-  times, or until stopped).
+  times, or until stopped). Scenes and schedules can run "Only when"
+  conditions hold (the sun, Away Mode, someone home, a person, an input,
+  a time of day).
+- Presence: who is home, from their phone on the home Wi-Fi, the app's
+  check-in, or their own Home / Away switch; Away Mode turns on when
+  everyone has left and off when someone comes back, with arrive and leave
+  scenes (docs/PRESENCE.md).
 - Inputs, three integrations (URL Inputs, MQTT Inputs, Wired Inputs): an
   alarm relay's output (or any contact) from a network module (Shelly,
   ESPHome), an MQTT broker, or the server's GPIO; each shows as a sensor,

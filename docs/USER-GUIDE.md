@@ -91,6 +91,19 @@ with **On only** or **Off only**. The page updates by itself.
   lights), and only where it is still as the scene left it (a lamp dimmed
   by hand since stays as it is). Running the scene again within 12 hours keeps the first
   "before". Anyone who can run the scene can reset it.
+- **Only when** (scenes and schedules): conditions that must all hold for
+  it to run: the sun up or down, Away Mode on or off, someone home or no
+  one, a person home or away, an input triggered or clear, between two
+  times (22:00 to 06:00 runs over midnight). When one does not hold, the
+  run is skipped and says why (a schedule's **Last:** line, or the message
+  after **Run**). A schedule with "Away Mode is on" runs while Away Mode
+  pauses the others (lights on in the evening while you are away).
+- **People** (at the top, once admins have added them): who is home. Your
+  own card has your **Switch** (Auto, or Home or Away until set back to
+  Auto; admins can switch anyone) and **Check in with my phone's
+  location**: while the app is open on your phone, it tells the server
+  every few minutes whether you are within the home's radius (only home
+  or away is kept, never where you are). Setup: docs/PRESENCE.md.
 
 **Inputs** (Settings › Integrations: URL Inputs, MQTT Inputs, Wired
 Inputs; admins): an alarm relay's output (or any contact) by URL from a
@@ -100,8 +113,11 @@ triggers" in My Account › Alerts). Setup: docs/INPUTS.md.
 
 Admins choose who may make and change them, the home's time zone and
 location (typed in, or **Use the home's address**), and can pause every
-schedule (Settings › Admin › Schedules and Scenes). Thermostat and water
-heater schedules stay on their own cards.
+schedule: Away Mode (Settings › Admin › Schedules and Scenes). Under
+**Presence** there, they add the people who live here and choose Away Mode
+when everyone leaves, and the scenes run when the first person arrives and
+the last one leaves. Thermostat and water heater schedules stay on their
+own cards.
 
 ## Cameras
 

@@ -42,16 +42,18 @@ class SchedulesView {
       this.root.replaceChildren(this.scenesPanel(scenes, false));
       return;
     }
-    const [data, devices, groups, hueScenes] = await Promise.all([
+    const [data, devices, groups, hueScenes, presence] = await Promise.all([
       this.app.api.getAutomation(home),
       this.app.api.getDevices(home),
       this.app.api.getGroups(home),
       this.app.api.getHueScenes(home).catch(() => []), // Hue off or not paired: none
+      this.app.api.getPresence(home).catch(() => null),
     ]);
-    Object.assign(this, { data, devices, groups, hueScenes });
+    Object.assign(this, { data, devices, groups, hueScenes, presence });
     this.root.replaceChildren(
       el('p', { className: 'muted', text: 'Run here, by this server. Thermostat and water heater schedules stay on their own cards.' }),
-      data.settings.paused ? el('p', { className: 'notice', testid: 'schedules-paused', text: 'All schedules are paused (Settings > Admin > Schedules and Scenes).' }) : '',
+      data.settings.paused ? el('p', { className: 'notice', testid: 'schedules-paused', text: 'Away Mode: schedules are paused, but those that run only when Away Mode is on (Settings > Admin > Schedules and Scenes).' }) : '',
+      presence ? new PeoplePanel(this, presence).render() : '',
       this.schedulesPanel(data.schedules, data.can_edit),
       this.scenesPanel(data.scenes, data.can_edit),
     );
@@ -68,6 +70,7 @@ class SchedulesView {
 
   /** The run's outcome: failed is a list (or, for guests, a count). */
   ranText(name, result) {
+    if (result.skipped) return `${name} did not run: ${result.skipped}.`;
     const count = Array.isArray(result.failed) ? result.failed.length : Number(result.failed || 0);
     if (!count) return `${name} ran (${result.done} done).`;
     const first = Array.isArray(result.failed) ? result.failed[0] : null;
@@ -86,6 +89,7 @@ class SchedulesView {
     const cards = scenes.map((s) => el('div', { className: 'device-card scene-card', testid: 'scene-card', 'data-scene-id': s.id }, [
       el('h3', { text: s.name }),
       s.steps ? el('p', { className: 'muted', text: `${s.steps.length} ${s.steps.length === 1 ? 'step' : 'steps'}` }) : '',
+      this.onlyWhen(s),
       el('div', { className: 'row' }, [
         el('button', { type: 'button', testid: 'scene-run', text: 'Run', onclick: () => this.act(() => this.app.api.runScene(home, s.id), (r) => this.ranText(s.name, r)) }),
         // Reset: put back what its last run changed (until it is used).
@@ -113,6 +117,7 @@ class SchedulesView {
       return el('div', { className: 'device-card schedule-row', testid: 'schedule-row', 'data-schedule-id': s.id }, [
         el('div', { className: 'card-head' }, [el('h3', { text: s.name }), toggle]),
         el('p', { testid: 'schedule-when', text: whenText(s) }),
+        this.onlyWhen(s),
         el('p', { className: 'muted', testid: 'schedule-next', text: nextText(s) }),
         s.last_result ? el('p', { className: 'muted', testid: 'schedule-last', text: `Last: ${s.last_result}` }) : '',
         canEdit ? el('div', { className: 'row' }, [
@@ -127,6 +132,12 @@ class SchedulesView {
       rows.length ? el('div', { className: 'device-grid' }, rows) : el('p', { className: 'muted', testid: 'schedules-empty', text: 'No schedules yet.' }),
       canEdit ? el('button', { type: 'button', className: 'secondary', testid: 'schedule-new', text: 'New schedule', onclick: () => this.editor.schedule(null) }) : '',
     ]);
+  }
+
+  /** "Only when ..." under a scene or schedule with conditions. */
+  onlyWhen(item) {
+    const text = conditionsText(item.conditions, this.presence ? this.presence.people : [], this.devices || []);
+    return text ? el('p', { className: 'muted', testid: 'only-when', text }) : '';
   }
 
   /** Delete after a second press within 4 seconds. */
@@ -144,7 +155,7 @@ class SchedulesView {
 
 /** A schedule as the server takes it back. */
 function pick(s) {
-  return { name: s.name, enabled: s.enabled, trigger: s.trigger, days: s.days, scene_id: s.scene_id, steps: s.steps };
+  return { name: s.name, enabled: s.enabled, trigger: s.trigger, days: s.days, scene_id: s.scene_id, steps: s.steps, conditions: s.conditions || [] };
 }
 
 window.SchedulesView = SchedulesView;

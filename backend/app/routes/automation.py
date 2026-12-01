@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import automation, flash, scene_reset
+from app import automation, conditions, flash, scene_reset
 from app.audit import record_event
 from app.authorization import require_role
 from app.automation import AutomationError
@@ -32,10 +32,27 @@ class Step(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
+class Condition(BaseModel):
+    """app/conditions.py says what each kind takes."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["sun", "away_mode", "someone_home", "person", "input", "time"]
+    state: str | None = Field(default=None, max_length=10)
+    id: str | None = Field(default=None, max_length=36)
+    after: str | None = Field(default=None, max_length=5)
+    before: str | None = Field(default=None, max_length=5)
+
+
+Conditions = list[Condition]
+
+
 class SceneIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=100)
     steps: list[Step] = Field(min_length=1, max_length=automation.MAX_STEPS)
+    conditions: Conditions = Field(
+        default_factory=list, max_length=conditions.MAX_CONDITIONS
+    )
 
 
 class Trigger(BaseModel):
@@ -53,6 +70,9 @@ class ScheduleIn(BaseModel):
     days: list[int] = Field(min_length=1, max_length=7)
     scene_id: str | None = Field(default=None, max_length=36)
     steps: list[Step] = Field(default_factory=list, max_length=automation.MAX_STEPS)
+    conditions: Conditions = Field(
+        default_factory=list, max_length=conditions.MAX_CONDITIONS
+    )
 
 
 class SettingsIn(BaseModel):
@@ -79,6 +99,16 @@ def _audit(
         ip_address=client_ip(request),
         details=details,
     )
+
+
+def _conditions(db: Session, home_id: str, given: Conditions) -> str:
+    try:
+        checked = conditions.check(
+            db, home_id, [c.model_dump(exclude_none=True) for c in given]
+        )
+    except conditions.ConditionError as error:
+        raise HTTPException(422, str(error)) from None
+    return json.dumps(checked)
 
 
 def _steps(db: Session, home_id: str, steps: list[Step]) -> list[dict[str, Any]]:
@@ -132,6 +162,7 @@ def create_scene(
         home_id=home_id,
         name=body.name.strip(),
         steps=json.dumps(steps),
+        conditions=_conditions(db, home_id, body.conditions),
         created_by=user.id,
     )
     db.add(scene)
@@ -152,6 +183,7 @@ def change_scene(
     automation.require_editor(db, user.id, home_id)
     scene = automation.home_scene(db, home_id, scene_id)
     scene.steps = json.dumps(_steps(db, home_id, body.steps))
+    scene.conditions = _conditions(db, home_id, body.conditions)
     scene.name = body.name.strip()
     db.commit()
     _audit(db, request, user, home_id, "scene_changed", scene_id=scene.id)
@@ -233,6 +265,7 @@ def _fill(db: Session, home_id: str, schedule: Schedule, body: ScheduleIn) -> No
     schedule.days = json.dumps(days)
     schedule.scene_id = body.scene_id
     schedule.steps = json.dumps(steps)
+    schedule.conditions = _conditions(db, home_id, body.conditions)
     row = automation.settings_for(db, home_id)
     schedule.next_run_at = automation.next_run(schedule, row, utcnow())
 
@@ -381,7 +414,8 @@ def guest_run_scene(
         raise HTTPException(403, "Forbidden")
     scene = automation.home_scene(db, home_id, scene_id)
     result = automation.run_scene(db, scene, user.id, f"scene {scene.name} (guest)")
-    return {"done": result["done"], "failed": len(result["failed"])}
+    out = {"done": result["done"], "failed": len(result["failed"])}
+    return out | ({"skipped": result["skipped"]} if result.get("skipped") else {})
 
 
 @guest_router.post("/scenes/{scene_id}/reset", dependencies=[Depends(require_csrf)])

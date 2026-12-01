@@ -28,6 +28,8 @@ def test_ui_fold_sections_and_jump(open_page, owner):
     motd = page.get_by_test_id("motd-settings")
     heading = motd.locator("h3")
     expect(page.get_by_test_id("motd-input")).to_be_visible()
+    # The headings fold once the whole page is drawn (the last panels load).
+    expect(heading).to_have_class("section-toggle")
     heading.click()
     expect(heading).to_have_attribute("aria-expanded", "false")
     expect(page.get_by_test_id("motd-input")).to_be_hidden()
