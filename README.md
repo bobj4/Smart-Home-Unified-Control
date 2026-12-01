@@ -40,6 +40,8 @@ through the backend's permission checks and device safety limits.
   chime, then words spoken by Piper, run on this server; what was playing
   comes back after). A doorbell or an input can run the scene
   (docs/SONOS.md)
+- **Shelly** relays, plugs and power meters (EM, Pro 3EM): on/off, and power
+  and use today on the Energy window (docs/SHELLY.md)
 - **Demo Devices** to try the app without hardware
 
 ## Features

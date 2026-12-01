@@ -151,6 +151,14 @@ INTEGRATIONS: tuple[Integration, ...] = (
         False,
         True,
     ),
+    Integration(
+        "shelly",
+        "Shelly",
+        "Shelly relays, plugs and power meters on your network: on/off, and power"
+        " on the Energy window.",
+        False,
+        True,
+    ),
 )
 BY_ID = {i.id: i for i in INTEGRATIONS}
 

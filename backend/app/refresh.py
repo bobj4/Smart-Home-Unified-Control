@@ -27,6 +27,7 @@ from app import (
     rheem_home,
     roku_home,
     samsung_home,
+    shelly_home,
     smartthings_oauth,
     sonos_home,
     tv_pending,
@@ -169,6 +170,7 @@ def refresh_all(db: Session) -> None:
             (nest_home.refresh, "google_nest"),
             (lan_lights.refresh, "wiz and govee"),
             (sonos_home.refresh, "sonos"),
+            (shelly_home.refresh, "shelly"),
         )
         for step, integration in steps:
             start = time.monotonic()
