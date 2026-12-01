@@ -82,6 +82,7 @@ class SettingsIn(BaseModel):
     longitude: float | None = Field(default=None, ge=-180, le=180)
     editors: Literal["admin", "operator", "member"] | None = None
     paused: StrictBool | None = None
+    doorbell_scene_id: str | None = Field(default=None, max_length=36)
 
 
 def _fail(error: AutomationError) -> HTTPException:

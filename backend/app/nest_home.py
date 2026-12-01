@@ -478,6 +478,18 @@ def _age(event: dict[str, Any]) -> float:
     return (datetime.now(UTC) - when).total_seconds()
 
 
+def _doorbell_scene(db: Session, home_id: str, device: Device) -> None:
+    """Admin > Schedules and Scenes: When a doorbell rings, run (a scene)."""
+    from app import automation
+    from app.models import Scene
+
+    scene_id = automation.settings_for(db, home_id).doorbell_scene_id
+    scene = db.get(Scene, scene_id) if scene_id else None
+    if scene is not None and scene.home_id == home_id:
+        automation.run_scene(db, scene, None, f"doorbell {device.name}")
+        db.commit()
+
+
 def handle(db: Session, home_id: str, event: dict[str, Any]) -> int:
     """One Pub/Sub message: trait changes update the device; camera and
     doorbell events alert (per the device's bell). Returns alerts sent."""
@@ -516,6 +528,8 @@ def handle(db: Session, home_id: str, event: dict[str, Any]) -> int:
         db.commit()
         if _age(event) > EVENT_MAX_AGE:
             continue
+        if kind == "doorbell":
+            _doorbell_scene(db, home_id, device)
         wanted = device_alerts.for_device(db, device)
         if not wanted["enabled"] or not wanted["settings"].get(kind, False):
             continue

@@ -1,0 +1,21 @@
+# Optional: Piper, which speaks the words of Sonos announcements
+# (docs/SONOS.md). Added by
+#   deploy/linux/smarthome piper-setup
+# or by hand:
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.piper.yml up -d
+# It listens on this server only (127.0.0.1:10200, and "piper" on the
+# compose network). Its voice is kept in the "piper" volume.
+services:
+  piper:
+    image: rhasspy/wyoming-piper:latest
+    command: --voice en_US-lessac-medium
+    ports:
+      - "127.0.0.1:10200:10200"
+    volumes:
+      - piper:/data
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  piper:

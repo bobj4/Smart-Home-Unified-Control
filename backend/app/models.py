@@ -709,6 +709,10 @@ class ScheduleSettings(Base):
     paused: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=sa_false()
     )
+    # When a doorbell rings (Google Nest), run this scene (an announcement).
+    doorbell_scene_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("scenes.id", ondelete="SET NULL")
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )

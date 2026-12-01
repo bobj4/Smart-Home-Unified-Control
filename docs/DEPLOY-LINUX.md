@@ -197,6 +197,7 @@ Until the proxy is up, you can still open the app from your own computer with
 | New password for a locked-out account | `deploy/linux/smarthome reset-login` |
 | A new SECRETS_KEY | `deploy/linux/smarthome make-key` |
 | Service on / off | `deploy/linux/smarthome install-service` / `remove-service` |
+| Piper, for spoken Sonos announcements (docs/SONOS.md) | `deploy/linux/smarthome piper-setup` / `piper-remove` |
 
 `update` pulls the code, backs the database up, rebuilds, restarts, waits
 until the server answers, and removes the old image. The database update

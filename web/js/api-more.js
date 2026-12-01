@@ -177,4 +177,19 @@ Object.assign(SmartHomeAPI.prototype, {
   addLanLight(homeId, brand, host) {
     return this.post(`/homes/${enc(homeId)}/integrations/${enc(brand)}/devices`, { host });
   },
+  getSonos(homeId) {
+    return this.get(`/homes/${enc(homeId)}/integrations/sonos`);
+  },
+  discoverSonos(homeId) {
+    return this.post(`/homes/${enc(homeId)}/integrations/sonos/discover`);
+  },
+  addSonos(homeId, host) {
+    return this.post(`/homes/${enc(homeId)}/integrations/sonos/devices`, { host });
+  },
+  saveSonosSettings(homeId, body) {
+    return this.put(`/homes/${enc(homeId)}/integrations/sonos/settings`, body);
+  },
+  testSonos(homeId, deviceId, text) {
+    return this.post(`/homes/${enc(homeId)}/integrations/sonos/test`, { device_id: deviceId, text });
+  },
 });

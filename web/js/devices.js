@@ -177,6 +177,7 @@ class DevicesView {
     if (device.type === 'thermostat') card.append(...thermostatExtras(this, device, state));
     if (device.type === 'sensor') card.append(/_inputs$/.test(device.integration) || state.input ? inputStatus(state) : this.readings(state));
     if (device.type === 'camera' && device.integration === 'google_nest') card.append(cameraSeen(state));
+    if (device.type === 'speaker') card.append(...speakerExtras(this, device, state).filter(Boolean));
     return card;
   }
 

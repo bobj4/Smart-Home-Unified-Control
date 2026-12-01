@@ -26,6 +26,7 @@ from app.groups import follow_device
 from app.lights import LightError, light_state
 from app.models import Device, DeviceSafetyLimits, Role, User, utcnow
 from app.safety import LIMITED_TYPES, initial_state
+from app.speaker import SpeakerError, speaker_state
 from app.thermostat import (
     THERMOSTAT_COMMANDS,
     ThermostatError,
@@ -236,6 +237,11 @@ def _new_state(db: Session, device: Device, cmd: DeviceCommand) -> dict[str, Any
             settled = {"opening": "open", "closing": "closed"}
             new["door"] = settled.get(new["door"], new["door"])
         return new
+    if device.type == "speaker":
+        try:
+            return speaker_state(state, cmd.command, cmd.payload)
+        except SpeakerError as error:
+            raise CommandRejected(error.status_code, error.reason) from None
     if device.type in ("light", "plug"):
         try:
             return light_state(device.type, state, cmd.command, cmd.payload)

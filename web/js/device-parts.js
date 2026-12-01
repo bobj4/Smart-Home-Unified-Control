@@ -15,6 +15,7 @@ const ICON_PATHS = {
   water_heater: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
   sensor: 'M5 12a7 7 0 0 1 14 0M8 12a4 4 0 0 1 8 0M12 12v.01',
   camera: 'M3 7h4l2-3h6l2 3h4v12H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  speaker: 'M6 3h12v18H6zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 6v.01',
 };
 
 function icon(type) {
