@@ -129,6 +129,20 @@ INTEGRATIONS: tuple[Integration, ...] = (
         False,
         True,
     ),
+    Integration(
+        "wiz",
+        "WiZ",
+        "WiZ lights and plugs on your network (Philips WiZ Connected).",
+        False,
+        True,
+    ),
+    Integration(
+        "govee",
+        "Govee",
+        "Govee lights on your network (turn on LAN Control in the Govee Home app).",
+        False,
+        True,
+    ),
 )
 BY_ID = {i.id: i for i in INTEGRATIONS}
 

@@ -20,6 +20,7 @@ from app import (
     hue_home,
     integration_status,
     kasa_home,
+    lan_lights,
     lg_home,
     nest_home,
     ratgdo_home,
@@ -165,6 +166,7 @@ def refresh_all(db: Session) -> None:
             (refresh_cync, "cync"),
             (smartthings_oauth.keep_fresh, "smartthings"),
             (nest_home.refresh, "google_nest"),
+            (lan_lights.refresh, "wiz and govee"),
         )
         for step, integration in steps:
             start = time.monotonic()

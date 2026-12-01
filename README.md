@@ -34,6 +34,8 @@ through the backend's permission checks and device safety limits.
 - **Frigate** cameras and events
 - **Zigbee2MQTT**: Zigbee lights, plugs and sensors (contact, motion, leak,
   temperature) through its MQTT broker (docs/ZIGBEE2MQTT.md)
+- **WiZ** lights and plugs and **Govee** lights, on the home network, no
+  account (docs/WIZ-GOVEE.md)
 - **Demo Devices** to try the app without hardware
 
 ## Features

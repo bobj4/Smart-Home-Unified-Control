@@ -186,6 +186,9 @@ devices):
   in Zigbee2MQTT. **Allow new devices to join** opens pairing for 4
   minutes. Contact, motion and leak sensors show Open / Closed (and so on)
   and can be "Only when" conditions. See docs/ZIGBEE2MQTT.md.
+- **WiZ** and **Govee**: **Find lights on my network**, or **Add by
+  address**. Govee lights need **LAN Control** turned on in the Govee Home
+  app. See docs/WIZ-GOVEE.md.
 - **Frigate cameras**: the Frigate server's address and login, and which
   detections send a camera alert.
 - **Demo Devices**: simulated devices for trying the app.

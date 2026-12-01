@@ -537,3 +537,4 @@ svg.home-icon { padding: 3px; background: var(--surface-2); }
 .people-table { display: grid; gap: 8px; }
 .person-admin-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding: 6px 0; }
 .person-admin-row > div { min-width: 0; overflow-wrap: anywhere; }
+.plain-list { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 4px; overflow-wrap: anywhere; }
