@@ -143,6 +143,14 @@ INTEGRATIONS: tuple[Integration, ...] = (
         False,
         True,
     ),
+    Integration(
+        "sonos",
+        "Sonos",
+        "Sonos speakers on your network: play, pause, volume, and announcements"
+        " (a chime, then words spoken by Piper) from scenes.",
+        False,
+        True,
+    ),
 )
 BY_ID = {i.id: i for i in INTEGRATIONS}
 

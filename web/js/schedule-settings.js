@@ -30,6 +30,7 @@ class ScheduleSettingsPanel {
     });
     const editors = stepChoice([['admin', 'Admins'], ['operator', 'Operators and admins'], ['member', 'Everyone (not guests)']], s.editors, 'schedule-editors');
     const paused = switchInput('schedule-paused', s.paused, 'Pause every schedule');
+    const doorbell = stepChoice([['', 'Nothing'], ...data.scenes.map((x) => [x.id, x.name])], s.doorbell_scene_id || '', 'schedule-doorbell-scene');
     const sun = s.sun_today
       ? el('p', { className: 'muted', testid: 'schedule-sun-today', text: `Today there: sunrise ${sunClockText(s.sun_today.sunrise)}, sunset ${sunClockText(s.sun_today.sunset)} (your device's time).` })
       : el('p', { className: 'muted', text: 'Set the location for sunrise and sunset schedules: from the home\'s address (Admin > Home), or in a map app press and hold (or right-click) your home to copy its latitude and longitude.' });
@@ -51,6 +52,7 @@ class ScheduleSettingsPanel {
       sun,
       field('Who may make and change scenes and schedules', editors),
       settingRow('Pause every schedule', 'Away Mode (Scenes still run when pressed)', paused),
+      field('When a doorbell rings (Google Nest), run', doorbell),
       note,
       el('button', { type: 'submit', testid: 'schedule-settings-save', text: 'Save' }),
     ];
@@ -65,7 +67,7 @@ class ScheduleSettingsPanel {
       }
       const [latitude = null, longitude = null] = place.value.trim() ? numbers : [];
       this.app.run(async () => {
-        await this.app.api.setAutomationSettings(this.app.home.id, { time_zone: zone.value, latitude, longitude, editors: editors.value, paused: paused.checked });
+        await this.app.api.setAutomationSettings(this.app.home.id, { time_zone: zone.value, latitude, longitude, editors: editors.value, paused: paused.checked, doorbell_scene_id: doorbell.value || null });
         this.app.status.success('Schedule settings saved.');
         await this.render(null, target);
       });

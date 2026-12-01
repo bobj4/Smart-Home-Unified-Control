@@ -11,6 +11,7 @@ const STEP_COMMANDS = {
   garage_door: [['open', 'Open'], ['close', 'Close'], ['light_on', 'Light on'], ['light_off', 'Light off'], ['laser_on', 'Parking laser on'], ['laser_off', 'Parking laser off']],
   thermostat: [['set_mode', 'Mode', 'mode'], ['set_temperature', 'Heat to (or set to)', 'temperature'], ['set_cool_temperature', 'Cool to', 'temperature'], ['set_fan', 'Fan', 'fan'], ['set_hold', 'Hold', 'hold']],
   water_heater: [['set_temperature', 'Set to', 'temperature'], ['turn_on', 'On'], ['turn_off', 'Off'], ['set_away', 'Away', 'away'], ['resume_schedule', 'Follow its schedule']],
+  speaker: [['announce', 'Announce', 'announce'], ['play', 'Play'], ['pause', 'Pause'], ['set_volume', 'Volume', 'volume']],
 };
 const GROUP_STEP_COMMANDS = STEP_COMMANDS.light;
 // Color samples beside a step's color (and its own picker for any other).
@@ -52,6 +53,15 @@ function flashInputs(payload) {
     number('on_seconds', 'Flash lasts (s)', payload.on_seconds ?? 1, seconds),
     number('off_seconds', 'Between (s)', payload.off_seconds ?? 1, seconds),
   ]);
+}
+
+/** Announce (a speaker): the words, and whether the chime plays first. */
+function announceInputs(payload) {
+  const words = el('input', { type: 'text', maxlength: '300', value: payload.text || '', placeholder: 'Someone is at the door', testid: 'step-announce-text', 'aria-label': 'What to say' });
+  const chime = el('input', { type: 'checkbox', checked: payload.chime !== false, testid: 'step-announce-chime' });
+  words.dataset.announce = 'text';
+  chime.dataset.announce = 'chime';
+  return el('span', { className: 'step-flash' }, [words, el('label', { className: 'check' }, [chime, ' Chime first'])]);
 }
 
 function stepChoice(options, value, testid) {
@@ -107,6 +117,8 @@ class StepList {
       if (key === 'kelvin') input = el('input', { type: 'number', min: '2000', max: '6500', step: '100', value: String(payload.kelvin ?? 2700), 'aria-label': 'White (kelvin)' });
       if (key === 'color') ({ input, box: shown } = colorWithSwatches(payload.color || '#ffaa55'));
       if (key === 'flash') shown = flashInputs(payload);
+      if (key === 'announce') shown = announceInputs(payload);
+      if (key === 'volume') input = el('input', { type: 'number', min: '0', max: '100', value: String(payload.volume ?? 30), 'aria-label': 'Volume %' });
       if (key === 'temperature') input = el('input', { type: 'number', step: '1', value: String(payload.temperature ?? 70), 'aria-label': 'Temperature' });
       if (key === 'mode') input = stepChoice(((device && device.state.modes) || ['off', 'heat', 'cool', 'auto']).map((m) => [m, m]), payload.mode, 'step-choice');
       if (STEP_CHOICES[key]) input = stepChoice(STEP_CHOICES[key], payload[key], 'step-choice');
@@ -131,12 +143,15 @@ class StepList {
       const [kind, id] = row.querySelector('[data-testid="step-target"]').value.split(':');
       const input = row.querySelector('[data-key]');
       const payload = {};
+      row.querySelectorAll('[data-announce]').forEach((part) => {
+        payload[part.dataset.announce] = part.type === 'checkbox' ? part.checked : part.value.trim();
+      });
       row.querySelectorAll('[data-flash]').forEach((part) => {
         payload[part.dataset.flash] = part.dataset.flash === 'times' ? Number.parseInt(part.value, 10) : Number(part.value);
       });
       if (input) {
         const key = input.dataset.key;
-        if (['brightness', 'kelvin'].includes(key)) payload[key] = Number.parseInt(input.value, 10);
+        if (['brightness', 'kelvin', 'volume'].includes(key)) payload[key] = Number.parseInt(input.value, 10);
         else if (key === 'temperature') payload.temperature = Number(input.value);
         else if (key === 'away') payload.away = input.value === 'true';
         else payload[key] = input.value;

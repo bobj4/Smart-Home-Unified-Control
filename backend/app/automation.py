@@ -148,6 +148,7 @@ def settings_out(row: ScheduleSettings) -> dict[str, Any]:
         "paused": bool(row.paused),
         "sun_today": sun_today,
         "location_source": row.location_source,
+        "doorbell_scene_id": row.doorbell_scene_id,
     }
 
 
@@ -167,6 +168,12 @@ def save_settings(
         raise AutomationError(422, "give both latitude and longitude, or neither")
     if "editors" in changes:
         row.editors = str(changes["editors"])
+    if "doorbell_scene_id" in changes:
+        wanted = changes["doorbell_scene_id"] or None
+        scene = db.get(Scene, wanted) if wanted else None
+        if wanted and (scene is None or scene.home_id != home_id):
+            raise AutomationError(422, "no such scene in this home")
+        row.doorbell_scene_id = wanted
     if "paused" in changes:
         row.paused = bool(changes["paused"])
         from app import presence

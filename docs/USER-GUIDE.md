@@ -189,6 +189,13 @@ devices):
 - **WiZ** and **Govee**: **Find lights on my network**, or **Add by
   address**. Govee lights need **LAN Control** turned on in the Govee Home
   app. See docs/WIZ-GOVEE.md.
+- **Sonos**: **Find speakers on my network**, or **Add by address**. Each
+  speaker's card: Play / Pause, volume, and **Announce** (type the words).
+  Admins set the **Piper server** (for the words; without it, the chime
+  only) and the announcement volume, and can send a **Test announcement**.
+  In a scene, a speaker's **Announce** step says the words (chime first if
+  ticked). Settings › Admin › Schedules and Scenes: **When a doorbell rings
+  (Google Nest), run** a scene. See docs/SONOS.md.
 - **Frigate cameras**: the Frigate server's address and login, and which
   detections send a camera alert.
 - **Demo Devices**: simulated devices for trying the app.

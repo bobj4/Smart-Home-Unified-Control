@@ -33,6 +33,7 @@ INTEGRATION_IDS = [
     "zigbee2mqtt",
     "wiz",
     "govee",
+    "sonos",
 ]
 
 

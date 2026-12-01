@@ -31,6 +31,8 @@
 #   deploy/linux/smarthome cert-import | cert-auto-setup
 #                                        give the app the web server's HTTPS
 #                                        certificate (now, or kept up to date)
+#   deploy/linux/smarthome piper-setup | piper-remove
+#                                        Piper, which speaks Sonos announcements
 #
 # Run it from anywhere inside the checkout; it uses deploy/docker-compose.yml.
 # The database and backups live in the Docker volume "data". Settings are in
@@ -109,6 +111,9 @@ compose_files() {  # the -f options, one per line
     printf '%s\n' -f "$ROOT/deploy/docker-compose.yml"
     if [[ "$(conf_get HOST_NETWORK no)" == "yes" ]]; then
         printf '%s\n' -f "$ROOT/deploy/docker-compose.host.yml"
+    fi
+    if [[ "$(conf_get PIPER no)" == "yes" ]]; then
+        printf '%s\n' -f "$ROOT/deploy/docker-compose.piper.yml"
     fi
 }
 
@@ -471,6 +476,27 @@ cmd_update() {
     say "Updated. Press Ctrl+F5 once in each browser."
 }
 
+cmd_piper_setup() {  # Piper (text to speech) beside the app: docs/SONOS.md
+    need_docker
+    conf_set PIPER yes
+    say "Starting Piper (the first start downloads its voice, about 60 MB)..."
+    compose up -d piper
+    refresh_service
+    local host="piper"
+    [[ "$(conf_get HOST_NETWORK no)" == "yes" ]] && host="127.0.0.1"
+    say "Piper is running. In the app: Settings > Integrations > Sonos > Piper server: $host, port 10200."
+}
+
+cmd_piper_remove() {
+    need_docker
+    if [[ "$(conf_get PIPER no)" == "yes" ]]; then
+        compose rm -f -s piper || true
+    fi
+    conf_set PIPER no
+    refresh_service
+    say "Piper removed: announcements play the chime only."
+}
+
 cmd_start() {
     need_docker
     compose up -d
@@ -642,7 +668,9 @@ main() {
         cert-import) cmd_cert_import "$@" ;;
         cert-auto-setup) cmd_cert_auto_setup ;;
         cert-auto-remove) cmd_cert_auto_remove ;;
-        help|-h|--help) sed -n '2,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+        piper-setup) cmd_piper_setup ;;
+        piper-remove) cmd_piper_remove ;;
+        help|-h|--help) sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
         *) die "Unknown command: $cmd (try: $SELF help)" ;;
     esac
 }
