@@ -135,4 +135,25 @@ Object.assign(SmartHomeAPI.prototype, {
   locateFromAddress(homeId) {
     return this.post(`/homes/${enc(homeId)}/automation/settings/locate`);
   },
+  getPresence(homeId) {
+    return this.get(`/homes/${enc(homeId)}/presence`);
+  },
+  setPresenceSettings(homeId, body) {
+    return this.put(`/homes/${enc(homeId)}/presence/settings`, body);
+  },
+  savePerson(homeId, id, body) {
+    return id ? this.put(`/homes/${enc(homeId)}/presence/people/${enc(id)}`, body) : this.post(`/homes/${enc(homeId)}/presence/people`, body);
+  },
+  deletePerson(homeId, id) {
+    return this.del(`/homes/${enc(homeId)}/presence/people/${enc(id)}`);
+  },
+  setPresenceCheckIn(homeId, id, on) {
+    return this.put(`/homes/${enc(homeId)}/presence/people/${enc(id)}/check-in`, { on });
+  },
+  setPresenceMode(homeId, id, mode) {
+    return this.put(`/homes/${enc(homeId)}/presence/people/${enc(id)}/mode`, { mode });
+  },
+  checkIn(homeId, body) {
+    return this.post(`/homes/${enc(homeId)}/presence/check-in`, body);
+  },
 });

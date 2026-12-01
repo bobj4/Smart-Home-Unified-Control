@@ -53,10 +53,17 @@ class AutomationEditor {
     const name = el('input', { type: 'text', testid: 'scene-name', maxlength: '100', required: true, value: scene ? scene.name : '' });
     const steps = new StepList(this.view.devices, this.view.groups, scene ? scene.steps : [], this.view.hueScenes);
     if (!scene) steps.add();
-    this.open(scene ? 'Change scene' : 'New scene', 'scene-editor', [field('Name', name), el('h3', { text: 'Steps' }), steps.box], async () => {
-      const saved = await this.app.api.saveScene(this.app.home.id, scene && scene.id, { name: name.value.trim(), steps: steps.value() });
+    const only = this.conditions(scene);
+    this.open(scene ? 'Change scene' : 'New scene', 'scene-editor', [field('Name', name), el('h3', { text: 'Steps' }), steps.box, el('h3', { text: 'Only when' }), only.box], async () => {
+      const saved = await this.app.api.saveScene(this.app.home.id, scene && scene.id, { name: name.value.trim(), steps: steps.value(), conditions: only.value() });
       this.app.status.success(`${saved.name} saved.`);
     });
+  }
+
+  /** The "Only when" list for a scene or schedule (conditions.js). */
+  conditions(item) {
+    const people = this.view.presence ? this.view.presence.people : [];
+    return new ConditionList(people, this.view.devices, item ? item.conditions : []);
   }
 
   schedule(schedule) {
@@ -79,6 +86,7 @@ class AutomationEditor {
     const enabled = switchInput('schedule-enabled', schedule ? schedule.enabled : true, 'Schedule on');
     const steps = new StepList(this.view.devices, this.view.groups, schedule ? schedule.steps : [], this.view.hueScenes);
     if (!schedule && !scenes.length) steps.add();
+    const only = this.conditions(schedule);
     const sunNote = this.view.data.settings.latitude === null
       ? el('p', { className: 'muted', testid: 'schedule-sun-note', text: 'Sunrise and sunset need the home\'s location: Settings > Admin > Schedules and Scenes.' })
       : '';
@@ -90,6 +98,8 @@ class AutomationEditor {
       field('Run a scene', scene),
       el('h3', { text: 'And these steps' }),
       steps.box,
+      el('h3', { text: 'Only when' }),
+      only.box,
       settingRow('On', 'Off keeps it without running it.', enabled),
     ], async () => {
       const offset = Number.parseInt(minutes.value || '0', 10) * (side.value === 'before' ? -1 : 1);
@@ -100,6 +110,7 @@ class AutomationEditor {
         days: dayBoxes.map((d) => d.querySelector('input')).filter((b) => b.checked).map((b) => Number(b.value)),
         scene_id: scene.value || null,
         steps: steps.value(),
+        conditions: only.value(),
       };
       const saved = await this.app.api.saveSchedule(this.app.home.id, schedule && schedule.id, body);
       this.app.status.success(`${saved.name} saved.`);

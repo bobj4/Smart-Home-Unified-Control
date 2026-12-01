@@ -14,6 +14,11 @@ when it runs, through the same path as a command from the app
 does not stop the others. A "flash" step (a light or a group's lights)
 starts after the rest, in the background (app/flash.py).
 
+Scenes and schedules can have conditions (app/conditions.py): the sun,
+Away Mode, who is home (app/presence.py), an input, a time of day. When
+one does not hold, the run is skipped and says why. A schedule's own
+conditions cover it all; its scene's cover the scene's steps.
+
 The scheduler wakes every TICK_SECONDS, runs what is due, and works out
 each schedule's next run. A run missed by more than MISSED_GRACE (the
 server was off) is skipped, not run late.
@@ -32,7 +37,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import flash, geocode, scene_reset, sun
+from app import conditions, flash, geocode, scene_reset, sun
 from app.audit import record_event
 from app.authorization import require_role
 from app.db_config import SessionLocal
@@ -164,6 +169,9 @@ def save_settings(
         row.editors = str(changes["editors"])
     if "paused" in changes:
         row.paused = bool(changes["paused"])
+        from app import presence
+
+        presence.away_set_by_hand(db, home_id)
     db.flush()
     for schedule in db.scalars(select(Schedule).where(Schedule.home_id == home_id)):
         schedule.next_run_at = next_run(schedule, row, utcnow())
@@ -365,6 +373,8 @@ def run_steps(
 
 
 def summary(result: dict[str, Any]) -> str:
+    if result.get("skipped"):
+        return f"Skipped: {result['skipped']}"[:500]
     failed = result["failed"]
     if not failed:
         return f"Done ({result['done']} {'command' if result['done'] == 1 else 'commands'})"
@@ -381,15 +391,33 @@ def scene_out(scene: Scene) -> dict[str, Any]:
         "id": scene.id,
         "name": scene.name,
         "steps": json.loads(scene.steps or "[]"),
+        "conditions": conditions.loads(scene.conditions),
         "can_reset": scene_reset.can_reset(scene),
         "flashing": scene.id in flash.flashing_scenes(scene.home_id),
     }
 
 
+def skipped(
+    db: Session, home_id: str, user_id: str | None, why: str, reason: str
+) -> dict[str, Any]:
+    record_event(
+        db,
+        "automation_run",
+        user_id=user_id,
+        home_id=home_id,
+        details={"what": why, "skipped": reason},
+    )
+    return {"done": 0, "failed": [], "skipped": reason}
+
+
 def run_scene(
     db: Session, scene: Scene, user_id: str | None, why: str
 ) -> dict[str, Any]:
-    """Run it, noting first what its Reset puts back (app/scene_reset.py)."""
+    """Run it (when its conditions hold), noting first what its Reset puts
+    back (app/scene_reset.py)."""
+    reason = conditions.unmet(db, scene.home_id, conditions.loads(scene.conditions))
+    if reason:
+        return skipped(db, scene.home_id, user_id, why, reason)
     scene_reset.note_before(db, scene)
     return run_steps(
         db,
@@ -493,6 +521,7 @@ def schedule_out(schedule: Schedule, row: ScheduleSettings) -> dict[str, Any]:
         "days": json.loads(schedule.days or "[]"),
         "scene_id": schedule.scene_id,
         "steps": json.loads(schedule.steps or "[]"),
+        "conditions": conditions.loads(schedule.conditions),
         "next_run_at": local(schedule.next_run_at),
         "last_run_at": local(schedule.last_run_at),
         "last_result": schedule.last_result,
@@ -504,13 +533,21 @@ def schedule_out(schedule: Schedule, row: ScheduleSettings) -> dict[str, Any]:
 def run_schedule(
     db: Session, schedule: Schedule, user_id: str | None, why: str
 ) -> dict[str, Any]:
+    home_id = schedule.home_id
+    reason = conditions.unmet(db, home_id, conditions.loads(schedule.conditions))
+    if reason:
+        return skipped(db, home_id, user_id, why, reason)
     steps: list[dict[str, Any]] = []
     if schedule.scene_id:
         scene = db.get(Scene, schedule.scene_id)
         if scene is not None:
-            steps += json.loads(scene.steps or "[]")
-    steps += json.loads(schedule.steps or "[]")
-    return run_steps(db, schedule.home_id, steps, user_id, why)
+            reason = conditions.unmet(db, home_id, conditions.loads(scene.conditions))
+            if reason is None:
+                steps += json.loads(scene.steps or "[]")
+    own = json.loads(schedule.steps or "[]")
+    if reason and not own:
+        return skipped(db, home_id, user_id, why, f"its scene: {reason}")
+    return run_steps(db, home_id, steps + own, user_id, why)
 
 
 def run_due(db: Session, now: datetime | None = None) -> int:
@@ -529,7 +566,9 @@ def run_due(db: Session, now: datetime | None = None) -> int:
         planned = schedule.next_run_at
         if planned is not None and planned.tzinfo is None:
             planned = planned.replace(tzinfo=UTC)
-        if row.paused:
+        if row.paused and not conditions.runs_in_away_mode(
+            conditions.loads(schedule.conditions)
+        ):
             schedule.last_result = "Skipped: schedules are paused"
         elif planned is not None and now - planned > MISSED_GRACE:
             schedule.last_result = "Missed: the server was not running then"

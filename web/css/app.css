@@ -529,3 +529,11 @@ svg.home-icon { padding: 3px; background: var(--surface-2); }
 .tv-menu { display: grid; gap: 10px; }
 .tv-menu .input-names { display: grid; gap: 8px; }
 .tv-menu .input-names .grid-fields { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+/* Presence: People on the Schedules and Scenes tab; conditions in the editor */
+.person-card .badge.on { background: var(--success); border-color: var(--success); color: #fff; }
+.condition-row .condition-kind { flex: none; }
+.condition-row > select { flex: 1 1 120px; min-width: 0; }
+.condition-row > input[type="time"] { flex: 1 1 110px; min-width: 0; }
+.people-table { display: grid; gap: 8px; }
+.person-admin-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding: 6px 0; }
+.person-admin-row > div { min-width: 0; overflow-wrap: anywhere; }
