@@ -137,8 +137,28 @@ def speak(
     return bytes(audio), rate
 
 
+_made: dict[tuple[Any, ...], tuple[bytes, float]] = {}
+MADE_SECONDS = 60
+
+
 def clip(text: str, with_chime: bool, piper: tuple[str, int] | None) -> bytes:
-    """The announcement as one WAV: the chime, then the words."""
+    """The announcement as one WAV: the chime, then the words. The same one
+    asked again within a minute (a scene announcing on several speakers)
+    is made once."""
+    key = (text, with_chime, piper)
+    now = time.time()
+    with _lock:
+        for old in [k for k, (_, at) in _made.items() if now - at > MADE_SECONDS]:
+            _made.pop(old, None)
+        if key in _made:
+            return _made[key][0]
+    body = _make(text, with_chime, piper)
+    with _lock:
+        _made[key] = (body, now)
+    return body
+
+
+def _make(text: str, with_chime: bool, piper: tuple[str, int] | None) -> bytes:
     words, rate = b"", RATE
     if text and piper:
         words, rate = speak(piper[0], piper[1], text)
@@ -178,7 +198,9 @@ def _ensure_server() -> None:
             return
         try:
             bind = os.environ.get("ANNOUNCE_BIND", "")
-            _server = ThreadingHTTPServer((bind, port()), _Handler)  # nosec B104: speakers on the network fetch clips
+            _server = ThreadingHTTPServer(
+                (bind, port()), _Handler
+            )  # speakers fetch clips
         except OSError as error:
             raise AnnounceError(
                 f"cannot serve the clip on port {port()}: {error}"

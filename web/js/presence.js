@@ -10,9 +10,11 @@
 const CHECKIN_EVERY_MS = 5 * 60 * 1000;
 const CHECKIN_MIN_GAP_MS = 2 * 60 * 1000;
 
-/** Only a phone or tablet checks in (a computer at home would always say home). */
+/** Only a phone or tablet checks in (a computer at home would always say
+ * home). An iPad says it is a Mac, but a Mac has no touch screen. */
 function carriedDevice() {
-  return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
+  const agent = navigator.userAgent;
+  return /Android|iPhone|iPad|Mobile/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
 }
 
 const presenceCheckIn = {

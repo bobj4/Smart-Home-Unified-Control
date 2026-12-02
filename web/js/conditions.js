@@ -40,7 +40,8 @@ function conditionsText(conditions, people = [], devices = []) {
 
 /** The input sensor cards among the home's devices. */
 function inputCards(devices) {
-  return devices.filter((d) => d.type === 'sensor' && ['url_inputs', 'mqtt_inputs', 'wired_inputs', 'zigbee2mqtt'].includes(d.integration));
+  const inputs = ['url_inputs', 'mqtt_inputs', 'wired_inputs'];
+  return devices.filter((d) => d.type === 'sensor' && (inputs.includes(d.integration) || (d.integration === 'zigbee2mqtt' && d.state && 'input' in d.state)));
 }
 
 class ConditionList {

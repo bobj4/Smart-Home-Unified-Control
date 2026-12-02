@@ -105,6 +105,7 @@ def one_pass() -> None:
 
 async def run_forever() -> None:
     """Started with the app (main.py)."""
+    presence.watching_since = utcnow()
     while True:
         try:
             await asyncio.to_thread(one_pass)

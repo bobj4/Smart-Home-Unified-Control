@@ -360,3 +360,20 @@ def test_ui_sonos_card_panel_and_announce_step(open_page, db, owner, speaker, ke
     steps = json.loads(db.query(Scene).one().steps)
     assert steps[0]["command"] == "announce"
     assert steps[0]["payload"] == {"text": "Someone is at the door", "chime": True}
+
+
+def test_the_same_announcement_is_made_once(monkeypatch):
+    """A scene announcing on several speakers asks Piper once."""
+    asked = []
+
+    def speak(host, port, text):
+        asked.append(text)
+        return b"\x00\x00" * 100, 16000
+
+    monkeypatch.setattr(announce, "speak", speak)
+    monkeypatch.setattr(announce, "_made", {})
+    piper = ("127.0.0.1", 10200)
+    first = announce.clip("Dinner", True, piper)
+    assert announce.clip("Dinner", True, piper) == first
+    announce.clip("Dinner", False, piper)
+    assert asked == ["Dinner", "Dinner"]

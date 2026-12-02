@@ -7,12 +7,19 @@ import json
 from datetime import timedelta
 from types import SimpleNamespace
 
+import pytest
 from playwright.sync_api import expect
 
 from app import automation, presence, presence_watch
 from app.models import AuditEvent, Person, ScheduleSettings, utcnow
 from tests import test_ui as _ui
 from tests.test_schedules_scenes import state, step
+
+
+@pytest.fixture(autouse=True)
+def _not_watching(monkeypatch):
+    """No Wi-Fi watcher started (another test's app may have started one)."""
+    monkeypatch.setattr(presence, "watching_since", None)
 
 
 def base(home_id, path=""):
@@ -307,3 +314,20 @@ def test_ui_people_and_presence_admin(open_page, db, owner, make_device):
     expect(page.get_by_test_id("schedules-paused")).to_be_visible()
     db.expire_all()
     assert db.get(ScheduleSettings, owner.home_id).paused is True
+
+
+def test_a_restart_gives_phones_time_to_be_seen(monkeypatch):
+    """Phones are only gone for time the server was looking for them: after
+    an update at night, sleeping phones do not set off Away Mode."""
+    now = utcnow()
+    person = SimpleNamespace(
+        mode="auto",
+        wifi_seen_at=now - timedelta(minutes=40),  # before the restart
+        checkin_at=None,
+        checkin_home=None,
+    )
+    monkeypatch.setattr(presence, "watching_since", now - timedelta(minutes=2))
+    assert presence.decide(person, 10, now) is True
+    assert presence.decide(person, 10, now + timedelta(minutes=9)) is False
+    monkeypatch.setattr(presence, "watching_since", None)
+    assert presence.decide(person, 10, now) is False

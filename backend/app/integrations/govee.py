@@ -13,6 +13,7 @@ waits (one socket at a time: reads are done together).
 
 import json
 import socket
+import threading
 import time
 from typing import Any
 
@@ -20,6 +21,9 @@ SCAN = ("239.255.255.250", 4001)
 LISTEN_PORT = 4002
 CONTROL_PORT = 4003
 WAIT = 2.0
+# One listener on LISTEN_PORT at a time (a refresh pass and a search could
+# otherwise take each other's answers).
+_listening = threading.Lock()
 
 
 class GoveeError(Exception):
@@ -34,7 +38,7 @@ def _listener() -> socket.socket:
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
-        sock.bind(("", LISTEN_PORT))  # nosec B104: the lights answer to this port
+        sock.bind(("", LISTEN_PORT))  # the lights answer to this port
     except OSError as error:
         sock.close()
         raise GoveeError(f"cannot listen on UDP {LISTEN_PORT}: {error}") from None
@@ -64,15 +68,16 @@ def _collect(
 
 def scan(seconds: float = 2.5) -> list[dict[str, Any]]:
     """[{"id", "host", "model"}] of the lights that answered."""
-    sock = _listener()
-    try:
-        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
-        sock.sendto(_message("scan", {"account_topic": "reserve"}), SCAN)
-        found = _collect(sock, "scan", seconds)
-    except OSError as error:
-        raise GoveeError(f"could not search the network: {error}") from None
-    finally:
-        sock.close()
+    with _listening:
+        sock = _listener()
+        try:
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+            sock.sendto(_message("scan", {"account_topic": "reserve"}), SCAN)
+            found = _collect(sock, "scan", seconds)
+        except OSError as error:
+            raise GoveeError(f"could not search the network: {error}") from None
+        finally:
+            sock.close()
     return [
         {
             "id": str(d.get("device") or ip).lower(),
@@ -103,17 +108,18 @@ def read_all(hosts: list[str], seconds: float = WAIT) -> dict[str, dict[str, Any
     """Each light's state, by address (missing: it did not answer)."""
     if not hosts:
         return {}
-    sock = _listener()
-    try:
-        for host in hosts:
-            sock.sendto(_message("devStatus", {}), (host, CONTROL_PORT))
-        got = _collect(
-            sock, "devStatus", seconds, stop=lambda g: len(g) >= len(set(hosts))
-        )
-    except OSError as error:
-        raise GoveeError(f"could not read the lights: {error}") from None
-    finally:
-        sock.close()
+    with _listening:
+        sock = _listener()
+        try:
+            for host in hosts:
+                sock.sendto(_message("devStatus", {}), (host, CONTROL_PORT))
+            got = _collect(
+                sock, "devStatus", seconds, stop=lambda g: len(g) >= len(set(hosts))
+            )
+        except OSError as error:
+            raise GoveeError(f"could not read the lights: {error}") from None
+        finally:
+            sock.close()
     return {ip: state_of(data) for ip, data in got.items() if ip in hosts}
 
 

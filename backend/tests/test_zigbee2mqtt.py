@@ -250,3 +250,24 @@ def test_ui_zigbee_panel_and_sensor_card(open_page, db, owner, key):
         "Broker 192.168.1.10:1883"
     )
     expect(panel.get_by_test_id("zigbee-status")).to_contain_text("4 devices")
+
+
+def test_repeated_reports_write_nothing(db, owner):
+    h = owner.home_id
+    send(h, "bridge/devices", DEVICES)
+    send(h, "Hall climate", {"temperature": 21.5})
+    first = devices(db, h)["Hall climate"].last_updated
+    send(h, "Hall climate", {"temperature": 21.5, "linkquality": 90})
+    assert devices(db, h)["Hall climate"].last_updated == first
+    send(h, "Hall climate", {"temperature": 22.0})
+    assert devices(db, h)["Hall climate"].last_updated != first
+
+
+def test_a_thermometer_is_not_an_input(db, owner):
+    h = owner.home_id
+    send(h, "bridge/devices", DEVICES)
+    climate = devices(db, h)["Hall climate"]
+    with pytest.raises(conditions.ConditionError, match="no such input"):
+        conditions.check(
+            db, h, [{"kind": "input", "id": climate.id, "state": "triggered"}]
+        )

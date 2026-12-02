@@ -288,6 +288,7 @@ def handle(home_id: str, base: str, topic: str, payload: bytes) -> None:
         device = _by_topic(db, home_id, name)
         if device is None:
             return
+        before = (device.state, device.online)
         if tail == "availability":
             text = data.get("state") if isinstance(data, dict) else data
             device.online = str(text).lower() == "online"
@@ -296,8 +297,9 @@ def handle(home_id: str, base: str, topic: str, payload: bytes) -> None:
             old = json.loads(device.state or "{}")
             device.state = json.dumps(state_from(device.type, caps, old, data))
             device.online = True
-        device.last_updated = utcnow()
-        db.commit()
+        if (device.state, device.online) != before:  # sensors repeat themselves
+            device.last_updated = utcnow()
+            db.commit()
 
 
 def _by_topic(db: Session, home_id: str, name: str) -> Device | None:
