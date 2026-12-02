@@ -9,6 +9,8 @@
 const SETUP_PANELS = {
   cync: 'cync-account', rheem_econet: 'rheem-account', frigate: 'frigate-server', samsung_tv: 'samsung-tvs',
   lg_tv: 'lg-tvs', roku_tv: 'roku-tvs', hue: 'hue', ratgdo: 'ratgdo-doors', kasa: 'kasa-devices',
+  google_nest: 'nest', zigbee2mqtt: 'zigbee2mqtt', wiz: 'lan-wiz', govee: 'lan-govee', sonos: 'sonos', shelly: 'lan-shelly', ups: 'ups',
+  url_inputs: 'inputs-webhook', mqtt_inputs: 'inputs-mqtt', wired_inputs: 'inputs-wired',
 };
 
 function addIntegrationRow(view, rows) {

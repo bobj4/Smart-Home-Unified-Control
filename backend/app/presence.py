@@ -14,6 +14,8 @@ of:
 
 With Auto, the latest news wins: the phone last seen (and, away_minutes
 later, gone) or the last check-in. With nothing heard, a person is away.
+A phone only counts as gone for time the server was looking for it: after
+a restart or an update, it has away_minutes again to be seen (watching_since).
 
 When the last person leaves: Away Mode turns on (auto_away; schedules
 pause, those with the condition "Away Mode on" run) and the leave scene
@@ -24,6 +26,7 @@ turned it on, and the arrive scene runs. Changes are in the Activity Log.
 import ipaddress
 import math
 import re
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -44,6 +47,13 @@ AWAY_MINUTES = (2, 120)
 RADIUS_M = (50, 5000)
 MAX_PEOPLE = 30
 MAC = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
+
+
+# Set by app/presence_watch.py when it starts looking for phones.
+watching_since: datetime | None = None
+# One working-out at a time (the Wi-Fi pass, check-ins and switches run in
+# their own threads): an arrival or a leaving runs its scene once.
+_updating = threading.Lock()
 
 
 class PresenceError(Exception):
@@ -277,7 +287,8 @@ def decide(person: Person, away_minutes: int, now: datetime) -> bool:
     seen = _aware(person.wifi_seen_at)
     if seen is not None:
         news.append((seen, True))
-        gone = seen + timedelta(minutes=away_minutes)
+        since = max(seen, watching_since) if watching_since else seen
+        gone = since + timedelta(minutes=away_minutes)
         if now >= gone:
             news.append((gone, False))
     checked = _aware(person.checkin_at)
@@ -298,10 +309,15 @@ def update(
     """Work out who is home; note the changes; then Away Mode and the arrive
     and leave scenes when the home went from someone to no one, or back.
     Commits."""
+    with _updating:
+        _update(db, home_id, now or utcnow(), user_id)
+
+
+def _update(db: Session, home_id: str, now: datetime, user_id: str | None) -> None:
     from app import automation
 
-    now = now or utcnow()
     row = settings_for(db, home_id)
+    db.refresh(row)  # what the last working-out left
     people = listed(db, home_id)
     for person in people:
         home = decide(person, row.away_minutes, now)

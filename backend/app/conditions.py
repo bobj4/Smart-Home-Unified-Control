@@ -52,6 +52,10 @@ def _input_card(db: Session, home_id: str, device_id: str) -> Device | None:
         or device.type != "sensor"
     ):
         return None
+    if device.integration == "zigbee2mqtt" and not json.loads(
+        device.capabilities or "{}"
+    ).get("binary"):
+        return None  # a thermometer, say: nothing to trigger
     return device
 
 
