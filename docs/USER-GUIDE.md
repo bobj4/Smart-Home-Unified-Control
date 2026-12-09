@@ -97,7 +97,13 @@ with **On only** or **Off only**. The page updates by itself.
   back a little differently (brightness off by a step or two, a colour
   rounded) still counts as the scene left it. Cync lights in a scene (or
   its Reset) change together: each light's power, brightness and colour
-  go as one command, all over one connection to Cync.
+  go as one command, all over one connection to Cync. Lights told the same
+  thing that make up a whole Cync room or group (as set up in the Cync
+  app) get one command for the room, so they change at once; the rest go a
+  moment apart, and a light that does not report its change within a few
+  seconds is sent it again (twice at most).
+- **Step order**: steps run top to bottom (flashing starts last). Drag a
+  step by its ⠿ handle, press ▲ / ▼, or use the arrow keys on the handle.
 - **Only when** (scenes and schedules): conditions that must all hold for
   it to run: the sun up or down, Away Mode on or off, someone home or no
   one, a person home or away, an input triggered or clear, between two

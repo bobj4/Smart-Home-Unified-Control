@@ -488,10 +488,16 @@ svg.home-icon { padding: 3px; background: var(--surface-2); }
 .notice { padding: 8px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); }
 .scene-card h3, .schedule-row h3 { overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0; }
 .automation-editor { max-width: 560px; max-height: calc(100vh - 24px); overflow-y: auto; }
-.step-list { display: grid; gap: 8px; }
+.step-list { display: grid; gap: 8px; counter-reset: step; }
 .step-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid #3a3f4a; }
-.step-row > select:first-child { flex: 2 1 180px; min-width: 0; }
-.step-row > select:nth-child(2) { flex: 1 1 120px; min-width: 0; }
+.step-list > .step-row:not(.condition-row) { counter-increment: step; }
+.step-list > .step-row:not(.condition-row)::before { content: counter(step); min-width: 1.4em; text-align: right; color: #9aa0a6; font-variant-numeric: tabular-nums; }
+.step-row > select[data-testid="step-target"] { flex: 2 1 180px; min-width: 0; }
+.step-row > select[data-testid="step-command"] { flex: 1 1 120px; min-width: 0; }
+.step-handle { cursor: grab; touch-action: none; font-size: 1.1em; padding: 4px 6px; }
+.step-row.dragging { opacity: 0.6; outline: 2px dashed #8ab4f8; outline-offset: 2px; }
+.step-row.dragging .step-handle { cursor: grabbing; }
+.step-arrow { padding: 4px 6px; }
 .step-value { flex: 1 1 90px; min-width: 0; display: flex; }
 .step-value > * { width: 100%; min-width: 0; }
 .step-value:empty { display: none; }
