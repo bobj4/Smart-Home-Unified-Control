@@ -177,6 +177,12 @@ def test_rounding_counts_as_the_same():
     assert not scene_reset.same("color", red, {"color_mode": "rgb", "color": "#00ff00"})
 
 
+@pytest.fixture(autouse=True)
+def _no_waiting(monkeypatch):
+    monkeypatch.setattr(cync_batch, "PACE_SECONDS", 0)
+    monkeypatch.setattr(cync_batch, "CHECK_SECONDS", 0)
+
+
 def in_thread(coro):
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
         return pool.submit(asyncio.run, coro).result()
@@ -248,3 +254,74 @@ def test_changes_over_one_connection(monkeypatch):
         ("rgb", "2", (0, 0, 255)),
         ("power", "3", False),
     ]
+
+
+class Reporting(FakeLight):
+    """A light whose report is what it last took (or nothing, when it drops it)."""
+
+    def __init__(self, unique_id, drops=0):
+        super().__init__(unique_id, CyncCapability.DIMMING, CyncCapability.CCT_COLOR)
+        self._is_on, self._brightness, self._color_temp = False, 100, 50
+        self.drops = drops
+
+
+class Mesh(FakeClient):
+    """Commands to a room reach its lights; a light can drop a few."""
+
+    def __init__(self, rooms):
+        super().__init__()
+        self.rooms = rooms
+
+    async def set_combo(self, target, on, brightness, color_temp, rgb):
+        self.calls.append(("combo", target.unique_id, on, brightness, color_temp, rgb))
+        for light in self.rooms.get(target.unique_id, [target]):
+            if light.drops:
+                light.drops -= 1
+                continue
+            light._is_on, light._brightness = on, brightness
+            if color_temp:
+                light._color_temp = color_temp
+
+
+def test_a_whole_room_goes_as_one_and_missed_lights_are_sent_again(monkeypatch):
+    async def no_hub_wait(api):
+        return None
+
+    monkeypatch.setattr(cync_batch.cync, "ensure_hub", no_hub_wait)
+    lamp, ceiling, closet = Reporting("1"), Reporting("2", drops=1), Reporting("3")
+    room = type(
+        "Room", (), {"unique_id": "room-9", "devices": [lamp, ceiling], "groups": []}
+    )()
+    home = type("Home", (), {"rooms": [room]})()
+    client = Mesh({"room-9": [lamp, ceiling]})
+    api = type("Api", (), {})()
+    api._command_client = client
+    api.get_devices = lambda: [lamp, ceiling, closet]
+    api.get_homes = lambda: [home]
+    warm = {"on": True, "brightness": 40, "color_temp": 5}
+    out = in_thread(
+        cync_batch._all(
+            api, {"1": warm, "2": warm, "3": {"on": True, "brightness": 80}}
+        )
+    )
+    assert out == {"1": None, "2": None, "3": None}
+    assert client.calls == [
+        ("combo", "room-9", True, 40, 5, None),  # the room, at once
+        ("combo", "3", True, 80, None, None),
+        ("combo", "2", True, 40, 5, None),  # it dropped the room's: sent again
+    ]
+    assert (ceiling._brightness, ceiling._color_temp) == (40, 5)
+
+
+def test_what_a_report_must_show():
+    light = Reporting("1")
+    light._is_on, light._brightness, light._color_temp = True, 41, 6
+    assert cync_batch.reported(light, {"on": True, "brightness": 40, "color_temp": 5})
+    assert not cync_batch.reported(light, {"on": True, "brightness": 60})
+    assert not cync_batch.reported(
+        light, {"on": True, "rgb": (255, 0, 0)}
+    )  # still white
+    light._color_temp, light._rgb = 254, (250, 4, 2)
+    assert cync_batch.reported(light, {"on": True, "rgb": (255, 0, 0)})
+    assert not cync_batch.reported(light, {"on": False})
+    assert cync_batch.reported(FakeLight("quiet"), {"on": True})  # reports nothing

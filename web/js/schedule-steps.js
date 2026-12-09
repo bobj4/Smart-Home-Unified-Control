@@ -103,10 +103,12 @@ class StepList {
     if (step) target.value = `${step.kind}:${step.id}`;
     const command = el('select', { testid: 'step-command', 'aria-label': 'What to do' });
     const value = el('span', { className: 'step-value' });
-    const row = el('div', { className: 'step-row', testid: 'step-row' }, [
-      target, command, value,
+    const row = el('div', { className: 'step-row', testid: 'step-row' });
+    const mover = stepMover(row);
+    row.append(
+      mover.handle, target, command, value, ...mover.arrows,
       el('button', { type: 'button', className: 'ghost', testid: 'step-remove', text: '✕', 'aria-label': 'Remove this step', onclick: () => row.remove() }),
-    ]);
+    );
     const fillValue = (payload = {}) => {
       const chosen = this.target(target.value).commands.find(([c]) => c === command.value);
       const key = chosen && chosen[2];
