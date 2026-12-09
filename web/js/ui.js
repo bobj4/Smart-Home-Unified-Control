@@ -56,6 +56,17 @@ function brandName(integration) {
   return BRAND_NAMES[integration] || typeLabel(integration);
 }
 
+/**
+ * Call show() as a slider moves under a finger or the mouse (the "input"
+ * events while held); what it sets is still sent on "change", when let go.
+ */
+function whileSliding(slider, show) {
+  let held = false;
+  slider.addEventListener('pointerdown', () => { held = true; });
+  for (const done of ['pointerup', 'pointercancel', 'change']) slider.addEventListener(done, () => { held = false; });
+  slider.addEventListener('input', () => { if (held) show(slider.value); });
+}
+
 function field(label, input) {
   return el('label', { className: 'field' }, [el('span', { text: label }), input]);
 }

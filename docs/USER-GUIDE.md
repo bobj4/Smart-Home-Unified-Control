@@ -101,7 +101,9 @@ with **On only** or **Off only**. The page updates by itself.
   thing that make up a whole Cync room or group (as set up in the Cync
   app) get one command for the room, so they change at once; the rest go a
   moment apart, and a light that does not report its change within a few
-  seconds is sent it again (twice at most).
+  seconds is sent it again (twice at most). A white (colour temperature)
+  goes as Cync's own white command, so lights a scene turned red go back to
+  their white on Reset.
 - **Step order**: steps run top to bottom (flashing starts last). Drag a
   step by its ⠿ handle, press ▲ / ▼, or use the arrow keys on the handle.
 - **Only when** (scenes and schedules): conditions that must all hold for

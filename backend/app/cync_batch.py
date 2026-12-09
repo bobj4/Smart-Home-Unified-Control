@@ -69,23 +69,26 @@ def change_for(
 
 
 async def _one(api: Any, device: Any, change: dict[str, Any]) -> None:
+    """One device's (or room's) change. A white (colour temperature) goes as
+    Cync's own white command after the rest: in the combo command, lights
+    that show a colour stay on that colour (red stayed red on Reset)."""
     client = api._command_client  # noqa: SLF001 (as app/integrations/cync.py)
-    caps = getattr(device, "capabilities", ()) or ()
+    caps = getattr(device, "capabilities", None) or ()
+
+    def can(capability: Any) -> bool:
+        return not caps or capability in caps  # a room: its lights decide
+
     if not change["on"] or "brightness" not in change:
         await client.set_power_state(device, change["on"])
-        if change["on"] and ("color_temp" in change or "rgb" in change):
-            if "color_temp" in change and CyncCapability.CCT_COLOR in caps:
-                await client.set_color_temp(device, change["color_temp"])
-            elif "rgb" in change and CyncCapability.RGB_COLOR in caps:
-                await client.set_rgb(device, change["rgb"])
-        return
-    await client.set_combo(
-        device,
-        True,
-        change["brightness"],
-        change.get("color_temp"),
-        change.get("rgb"),
-    )
+        if change["on"] and "rgb" in change and can(CyncCapability.RGB_COLOR):
+            await client.set_rgb(device, change["rgb"])
+    else:
+        await client.set_combo(
+            device, True, change["brightness"], None, change.get("rgb")
+        )
+    if change["on"] and "color_temp" in change and can(CyncCapability.CCT_COLOR):
+        await asyncio.sleep(PACE_SECONDS)
+        await client.set_color_temp(device, change["color_temp"])
 
 
 def _members(api: Any) -> list[tuple[Any, frozenset[str]]]:

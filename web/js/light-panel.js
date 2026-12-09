@@ -56,6 +56,21 @@ class LightPanel {
     color.addEventListener('change', () => this.send('set_color', { color: color.value }));
     const swatch = el('div', { className: 'light-swatch', testid: 'light-swatch' });
     if (s.on) swatch.style.setProperty('--light', lightColor(s));
+    const brightnessField = field(`Brightness ${s.brightness}%`, brightness);
+    const tempField = field(`White ${s.color_temp} K`, temp);
+    // The numbers (and the preview) follow the slider while it moves; the
+    // light is told when it is let go.
+    const preview = (changes) => {
+      if (s.on) swatch.style.setProperty('--light', lightColor({ ...s, ...changes }));
+    };
+    whileSliding(brightness, (value) => {
+      brightnessField.firstChild.textContent = `Brightness ${value}%`;
+      preview({ brightness: Number(value) });
+    });
+    whileSliding(temp, (value) => {
+      tempField.firstChild.textContent = `White ${value} K`;
+      preview({ color_temp: Number(value), color_mode: 'temp' });
+    });
     const panel = el('div', { className: 'light-panel', testid: 'light-panel', role: 'dialog', 'aria-label': `${this.device.name} settings` }, [
       el('div', { className: 'remote-head' }, [
         el('h2', { text: this.device.name }),
@@ -63,8 +78,8 @@ class LightPanel {
       ]),
       swatch,
       el('div', { className: 'light-controls', 'data-mode': s.color_mode === 'rgb' ? 'rgb' : 'temp' }, [
-        field(`Brightness ${s.brightness}%`, brightness),
-        field(`White ${s.color_temp} K`, temp),
+        brightnessField,
+        tempField,
         el('label', { className: 'field color-field' }, [el('span', { text: 'Color' }), color]),
       ]),
     ]);

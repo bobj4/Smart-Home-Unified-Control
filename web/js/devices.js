@@ -21,6 +21,7 @@ class DevicesView {
   /** live: a background refresh, which leaves the page alone if nothing changed. */
   async load({ live = false } = {}) {
     const homeId = this.app.home.id;
+    const remoteMark = this.remote.mark();
     const [devices, limits, integrations, groups, display] = this.app.isGuest() ? await guestDevicesData(this.app, homeId) : await Promise.all([
       this.app.api.getDevices(homeId),
       this.app.api.getSafetyLimits(homeId),
@@ -41,7 +42,7 @@ class DevicesView {
       device.controllable = usable && device.reachable;
       device.canPower = device.controllable || (usable && Boolean(device.wakeable));
     }
-    this.remote.refresh(devices);
+    this.remote.refresh(devices, remoteMark);
     this.lastDevices = devices;
     this.groupList = groups;
     this.lightPanel.refresh([...devices, ...groups.map((g) => this.groupDevice(g))]);
