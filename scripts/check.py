@@ -29,6 +29,17 @@ CHECKS = [
         "pip-audit (needs internet)",
         ["pip_audit", "-r", "requirements.txt", "--require-hashes", "--disable-pip"],
     ),
+    # The tools too (GitHub's alerts cover them: filelock, through pip-audit).
+    (
+        "pip-audit, development tools (needs internet)",
+        [
+            "pip_audit",
+            "-r",
+            "requirements-dev.txt",
+            "--require-hashes",
+            "--disable-pip",
+        ],
+    ),
 ]
 
 

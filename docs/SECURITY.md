@@ -133,7 +133,8 @@ attacks on the vendors' own cloud services.
    merges.
 2. Before a step is reported done, `python scripts/check.py` passes from a
    clean checkout: ruff, ruff format, mypy, the full test suite, bandit,
-   Alembic schema check, pip-audit.
+   Alembic schema check, pip-audit (the app's packages and the development
+   tools').
 3. A change to anything in "Stop and flag" in AGENTS.md (authentication,
    sessions, permissions, encryption, updates, plugin loading, network
    exposure, safety limits) goes to a security review before merge. The
