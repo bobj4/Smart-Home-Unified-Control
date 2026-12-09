@@ -300,21 +300,70 @@ def _flash_lights(db: Session, home_id: str, step: dict[str, Any]) -> list[Devic
     return [device] if ok and device is not None else []
 
 
+def apply_batch(
+    db: Session,
+    home_id: str,
+    pairs: list[tuple[Device, Any]],
+    audit: dict[str, Any],
+) -> tuple[int, list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Carry out (device, DeviceCommand) pairs, in order: (commands done,
+    failures {"device_id", "name", "reason"}, the state each device was
+    left in). Cync lights and plugs go together, each device's commands as
+    one change (app/cync_batch.py); the rest one by one."""
+    from app import cync_batch
+    from app.routes.devices import CommandRejected, apply_command
+
+    done, failed, states = 0, [], {}
+    together: dict[str, tuple[Device, list[Any]]] = {}
+    for device, cmd in pairs:
+        if cync_batch.takes(device, cmd.command):
+            together.setdefault(device.id, (device, []))[1].append(cmd)
+            continue
+        try:
+            states[device.id] = apply_command(db, device, cmd, audit)
+            done += 1
+        except CommandRejected as rejected:
+            db.rollback()
+            failed.append(
+                {"device_id": device.id, "name": device.name, "reason": rejected.reason}
+            )
+    if together:
+        more, missed, left = cync_batch.apply(
+            db, home_id, list(together.values()), audit
+        )
+        done += more
+        failed += missed
+        states |= left
+    return done, failed, states
+
+
 def run_steps(
     db: Session,
     home_id: str,
     steps: list[dict[str, Any]],
     user_id: str | None,
     why: str,
-    before_flashing: Callable[[], None] | None = None,
+    before_flashing: Callable[[dict[str, dict[str, Any]]], None] | None = None,
     scene_id: str | None = None,
 ) -> dict[str, Any]:
     """Run each step; {"done": n, "failed": [{"name", "reason"}]}. Flash
-    steps start last (before_flashing runs first: Reset's "after")."""
-    from app.routes.devices import CommandRejected, apply_command
-
+    steps start last (before_flashing runs first, given the state each
+    device was left in: Reset's "after")."""
     audit = {"user_id": user_id, "home_id": home_id, "ip_address": None}
-    done, failed = 0, []
+    done = 0
+    failed: list[dict[str, Any]] = []
+    pairs: list[tuple[Device, Any]] = []
+    states: dict[str, dict[str, Any]] = {}
+
+    def flush() -> None:
+        """The device steps so far, before what comes next."""
+        nonlocal done
+        more, missed, left = apply_batch(db, home_id, pairs, audit)
+        done += more
+        failed.extend({"name": f["name"], "reason": f["reason"]} for f in missed)
+        states.update(left)
+        pairs.clear()
+
     flashes = [s for s in steps if s["command"] == flash.COMMAND]
     for step in steps:
         if step["command"] == flash.COMMAND:
@@ -322,6 +371,7 @@ def run_steps(
         if step["kind"] == "hue_scene":  # shown by the Hue Bridge itself
             from app import hue_home
 
+            flush()
             try:
                 hue_home.recall_scene(db, home_id, step["id"])
                 done += 1
@@ -346,15 +396,10 @@ def run_steps(
                 failed.append({"name": "a removed device", "reason": "no longer here"})
                 continue
             targets = [device]
-        for device in targets:
-            try:
-                apply_command(db, device, cmd, audit)
-                done += 1
-            except CommandRejected as rejected:
-                db.rollback()
-                failed.append({"name": device.name, "reason": rejected.reason})
+        pairs += [(device, cmd) for device in targets]
+    flush()
     if before_flashing is not None:
-        before_flashing()
+        before_flashing(states)
     # Steps with the same timing flash together, in step.
     together: dict[str, list[str]] = {}
     for step in flashes:
@@ -432,7 +477,7 @@ def run_scene(
         json.loads(scene.steps or "[]"),
         user_id,
         why,
-        before_flashing=lambda: scene_reset.note_after(db, scene),
+        before_flashing=lambda states: scene_reset.note_after(db, scene, states),
         scene_id=scene.id,
     )
 

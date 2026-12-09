@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app import command_queue
 from app.cync_home import CyncUnavailable
 from app.cync_home import send_command as send_cync_command
 from app.hue_home import HueUnavailable
@@ -49,7 +50,30 @@ def send_to_device(
     state: dict[str, Any],
 ) -> None:
     """Raise DeviceUnavailable if the device refused or could not be reached;
-    the caller then leaves the stored state unchanged."""
+    the caller then leaves the stored state unchanged. A thermostat's or
+    water heater's commands go one at a time (app/command_queue.py)."""
+    try:
+        command_queue.run(
+            device.id,
+            device.type,
+            command,
+            lambda: _send_now(db, device, command, payload, state),
+        )
+    except command_queue.QueueFull:
+        raise DeviceUnavailable(
+            429,
+            f"{command_queue.MAX_WAITING} changes are already waiting for "
+            f"{device.name}: try again in a moment",
+        ) from None
+
+
+def _send_now(
+    db: Session,
+    device: Device,
+    command: str,
+    payload: dict[str, Any],
+    state: dict[str, Any],
+) -> None:
     if device.integration not in (
         "rheem_econet",
         "samsung_tv",

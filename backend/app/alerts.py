@@ -19,7 +19,8 @@ see app/device_alerts.py; camera labels are in Integrations > Frigate):
                 comes back (app/ups_home.refresh)
 
 Each person picks the kinds they want and how (My Account > Alerts):
-nothing is sent until they do. One alert per episode: a door left open
+nothing is sent until they do, and once they have chosen, their bell (and
+their phone's list) shows only those kinds. One alert per episode: a door left open
 alerts once until it closes again. What is being watched lives in memory,
 so a restart starts each clock again.
 """
@@ -243,12 +244,23 @@ def _aware(when: datetime) -> datetime:
     return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
+def wanted_kinds(db: Session, user_id: str, home_id: str) -> list[str] | None:
+    """The kinds this person chose in My Account > Alerts; None (all) until
+    they have saved their choice."""
+    prefs = db.get(AlertPrefs, (user_id, home_id))
+    return None if prefs is None else json.loads(prefs.kinds or "[]")
+
+
 def feed(db: Session, user_id: str, home_id: str, limit: int = 30) -> dict[str, Any]:
-    """The bell: the newest alerts, and how many came since last opened."""
+    """The bell (and the phone's list): the newest alerts of the kinds this
+    person chose, and how many came since last opened."""
     seen = db.get(AlertSeen, (user_id, home_id))
     since = _aware(seen.seen_at) if seen else None
     dismissed = select(AlertDismissed.item_id).where(AlertDismissed.user_id == user_id)
     mine = (AlertItem.home_id == home_id) & AlertItem.id.not_in(dismissed)
+    kinds = wanted_kinds(db, user_id, home_id)
+    if kinds is not None:
+        mine = mine & AlertItem.kind.in_(kinds)
     items = db.scalars(
         select(AlertItem).where(mine).order_by(AlertItem.id.desc()).limit(limit)
     ).all()
@@ -257,6 +269,8 @@ def feed(db: Session, user_id: str, home_id: str, limit: int = 30) -> dict[str, 
         unseen = unseen.where(AlertItem.created_at > since)
     # Filters due: first, counted until changed, and not dismissed.
     standing = filter_reminders.notices(db, home_id)
+    if kinds is not None and "filter" not in kinds:
+        standing = []
     return {
         "unseen": int(db.scalar(unseen) or 0) + len(standing),
         "items": standing
@@ -287,14 +301,14 @@ def dismiss(db: Session, user_id: str, home_id: str, item_id: int) -> bool:
 
 
 def dismiss_all(db: Session, user_id: str, home_id: str) -> int:
-    """Take every alert the home has now off this person's bell; returns how
+    """Take every alert this person's bell shows now off it; returns how
     many. Later alerts still show."""
     dismissed = select(AlertDismissed.item_id).where(AlertDismissed.user_id == user_id)
-    ids = db.scalars(
-        select(AlertItem.id).where(
-            AlertItem.home_id == home_id, AlertItem.id.not_in(dismissed)
-        )
-    ).all()
+    where = (AlertItem.home_id == home_id) & AlertItem.id.not_in(dismissed)
+    kinds = wanted_kinds(db, user_id, home_id)
+    if kinds is not None:
+        where = where & AlertItem.kind.in_(kinds)
+    ids = db.scalars(select(AlertItem.id).where(where)).all()
     db.add_all(AlertDismissed(user_id=user_id, item_id=i) for i in ids)
     db.commit()
     return len(ids)

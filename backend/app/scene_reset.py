@@ -131,6 +131,42 @@ def _part(aspect: str, state: dict[str, Any]) -> tuple[Any, ...]:
     return values
 
 
+# How far a device's own report may be from what it was told and still be
+# the same (bulbs round brightness, colour temperature and colours).
+BRIGHTNESS_SLACK = 3
+KELVIN_SLACK = 150
+RGB_SLACK = 16
+
+
+def _rgb(text: Any) -> tuple[int, ...] | None:
+    try:
+        value = str(text).lstrip("#")
+        return tuple(int(value[i : i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return None
+
+
+def same(aspect: str, a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """One aspect of two states alike, allowing for a bulb's rounding."""
+    if aspect == "brightness":
+        x, y = a.get("brightness"), b.get("brightness")
+        if isinstance(x, int | float) and isinstance(y, int | float):
+            return abs(x - y) <= BRIGHTNESS_SLACK
+    if aspect == "color":
+        mode = a.get("color_mode")
+        if mode != b.get("color_mode"):
+            return False
+        if mode == "temp":
+            x, y = a.get("color_temp"), b.get("color_temp")
+            if isinstance(x, int | float) and isinstance(y, int | float):
+                return abs(x - y) <= KELVIN_SLACK
+        if mode == "rgb":
+            x, y = _rgb(a.get("color")), _rgb(b.get("color"))
+            if x and y:
+                return all(abs(i - j) <= RGB_SLACK for i, j in zip(x, y, strict=True))
+    return _part(aspect, a) == _part(aspect, b)
+
+
 def _untouched(entry: dict[str, Any], now: dict[str, Any]) -> set[str]:
     """The aspects still as the scene left them (all, for a note with no
     "after", or a part the scene's "after" does not cover)."""
@@ -141,7 +177,7 @@ def _untouched(entry: dict[str, Any], now: dict[str, Any]) -> set[str]:
         aspect
         for aspect in entry["aspects"]
         if not any(key in after for key in ASPECT_KEYS[aspect])
-        or _part(aspect, after) == _part(aspect, now)
+        or same(aspect, after, now)
     }
 
 
@@ -208,16 +244,20 @@ def note_before(db: Session, scene: Scene) -> None:
     db.commit()
 
 
-def note_after(db: Session, scene: Scene) -> None:
+def note_after(
+    db: Session, scene: Scene, states: dict[str, dict[str, Any]] | None = None
+) -> None:
     """After a run: what it left each device like (a Hue scene's lights
-    already have theirs), so Reset leaves alone what someone changes later."""
+    already have theirs), so Reset leaves alone what someone changes later.
+    states: what the run set each device to (not what a device reported in
+    the meantime, which can still be its old state)."""
     kept: dict[str, Any] = json.loads(scene.before or "{}")
     for device_id, entry in kept.items():
         if entry.get("after") is not None:
             continue
         device = db.get(Device, device_id)
         if device is not None:
-            state = _state(device)
+            state = {**_state(device), **(states or {}).get(device_id, {})}
             entry["after"] = {k: state[k] for k in KEYS if k in state}
     scene.before = json.dumps(kept) if kept else None
     db.commit()
@@ -237,29 +277,18 @@ def _light(before: dict[str, Any], now: dict[str, Any], aspects: set[str]) -> Co
         return commands  # off then and now: its color does not show
     if is_on is False and "power" not in aspects:
         return commands  # turned off since, by someone: a color would turn it on
-    if "color" in aspects:
+    if "color" in aspects and not same("color", before, now):
         mode = before.get("color_mode")
-        if (
-            mode == "rgb"
-            and before.get("color")
-            and (now.get("color_mode") != "rgb" or now.get("color") != before["color"])
-        ):
+        if mode == "rgb" and before.get("color"):
             commands.append(("set_color", {"color": before["color"]}))
-        elif (
-            mode == "temp"
-            and before.get("color_temp")
-            and (
-                now.get("color_mode") != "temp"
-                or now.get("color_temp") != before["color_temp"]
-            )
-        ):
+        elif mode == "temp" and before.get("color_temp"):
             commands.append(("set_color_temp", {"kelvin": before["color_temp"]}))
         if commands:
             is_on = True  # a color turns it on
     if (
         "brightness" in aspects
         and isinstance(before.get("brightness"), int)
-        and before["brightness"] != now.get("brightness")
+        and not same("brightness", before, now)
     ):
         commands.append(("set_brightness", {"brightness": before["brightness"]}))
     if (
@@ -385,13 +414,12 @@ def reset(db: Session, scene: Scene, user_id: str | None) -> dict[str, Any]:
     """Put back what the scene changed: {"done": n, "failed": [{"name",
     "reason"}]}. Devices put back (or already back) are forgotten."""
     from app import flash
-    from app.automation import _device_command
-    from app.routes.devices import CommandRejected, apply_command
+    from app.automation import _device_command, apply_batch
 
     flash.stop_scene(scene.home_id, scene.id)  # its flashing too
     noted: dict[str, Any] = json.loads(scene.before or "{}")
     audit = {"user_id": user_id, "home_id": scene.home_id, "ip_address": None}
-    done, failed, left = 0, [], {}
+    pairs = []
     for device_id, entry in noted.items():
         device = db.get(Device, device_id)
         if device is None or device.home_id != scene.home_id:
@@ -400,15 +428,11 @@ def reset(db: Session, scene: Scene, user_id: str | None) -> dict[str, Any]:
         commands = commands_back(
             device.type, entry["state"], now, _untouched(entry, now)
         )
-        for command, payload in commands:
-            try:
-                apply_command(db, device, _device_command(command, payload), audit)
-                done += 1
-            except CommandRejected as rejected:
-                db.rollback()
-                failed.append({"name": device.name, "reason": rejected.reason})
-                left[device_id] = entry
-                break
+        pairs += [(device, _device_command(c, p)) for c, p in commands]
+    # All together (Cync lights as one change each: app/cync_batch.py).
+    done, missed, _ = apply_batch(db, scene.home_id, pairs, audit)
+    left = {f["device_id"]: noted[f["device_id"]] for f in missed}
+    failed = [{"name": f["name"], "reason": f["reason"]} for f in missed]
     scene = db.get(Scene, scene.id) or scene
     scene.before = json.dumps(left) if left else None
     db.commit()

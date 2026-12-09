@@ -470,7 +470,7 @@ def send(
     tokens: dict[str, Any], device_id: str, action: str, value: Any
 ) -> dict[str, Any]:
     """action: power (bool), brightness (0-100), color_temp (1-100, 1 is the
-    coolest), rgb ((r, g, b)). Returns the (possibly refreshed) tokens."""
+    warmest), rgb ((r, g, b)). Returns the (possibly refreshed) tokens."""
     return dict(_run(_send(tokens, device_id, action, value)))
 
 

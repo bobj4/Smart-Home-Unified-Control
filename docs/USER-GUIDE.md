@@ -55,7 +55,10 @@ with **On only** or **Off only**. The page updates by itself.
   there, for everyone, when an admin turns on **Thermostats and water
   heaters only on their own page** in Settings › Admin › Devices page;
   **Doors only on their own page** does the same for garage doors). Targets stay
-  within the home's safety limits. A Cync thermostat's **Settings** has an
+  within the home's safety limits. Presses of − and + add up on the card
+  ("sending…") and go as one change a moment after the last (at most 10
+  presses at a time); the server sends a thermostat its changes one at a
+  time, so quick presses no longer collide. A Cync thermostat's **Settings** has an
   **Air filter** reminder among its installer settings: the thermostat's
   own, the same one the Cync app shows (after 100 to 1500 run hours, or 1
   to 12 months). Its Info shows the time left.
@@ -90,7 +93,11 @@ with **On only** or **Off only**. The page updates by itself.
   only that (a brightness step: the brightness; a Hue scene: its own
   lights), and only where it is still as the scene left it (a lamp dimmed
   by hand since stays as it is). Running the scene again within 12 hours keeps the first
-  "before". Anyone who can run the scene can reset it.
+  "before". Anyone who can run the scene can reset it. A bulb that reports
+  back a little differently (brightness off by a step or two, a colour
+  rounded) still counts as the scene left it. Cync lights in a scene (or
+  its Reset) change together: each light's power, brightness and colour
+  go as one command, all over one connection to Cync.
 - **Only when** (scenes and schedules): conditions that must all hold for
   it to run: the sun up or down, Away Mode on or off, someone home or no
   one, a person home or away, an input triggered or clear, between two
@@ -131,8 +138,10 @@ the clip.
   picture.
 - **Approved devices** and **Logged-in devices**.
 - **Alerts**: which of the home's alerts you get, by email and as
-  notifications on this phone or computer. On an iPhone, add the app to the
-  Home Screen first.
+  notifications on this phone or computer. Once you have chosen, your bell
+  (and your phone's list) shows only those kinds. **Notifications on this
+  device** is for this device only: turning it off here leaves your other
+  devices on. On an iPhone, add the app to the Home Screen first.
 
 ## Settings › Admin
 
