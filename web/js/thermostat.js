@@ -38,16 +38,56 @@ function thermostatDial(state, limits) {
   ])]);
 }
 
+/**
+ * Presses of − and + queue up: the number changes at once and, a moment
+ * after the last press, one change is sent with the total (the server
+ * also takes a thermostat's changes one at a time). At most
+ * SETPOINT_MAX_PRESSES presses wait; the next waits for those to be sent.
+ */
+const SETPOINT_SEND_MS = 1200;
+const SETPOINT_MAX_PRESSES = 10;
+const setpointQueue = new Map(); // `${device id}:${kind}` -> { value, presses, timer }
+
 /** One set point with − and +, kept inside the safety limits. */
 function setPointRow(view, device, kind, value, command, limits) {
   const usable = Boolean(limits && limits.enabled) && device.controllable;
-  const start = typeof value === 'number' ? value : (limits && limits.default_target) || 70;
-  const send = (delta) => () => view.command(device, command, { temperature: start + delta });
+  const key = `${device.id}:${kind}`;
   const label = kind === 'heat' ? 'Heat to' : 'Cool to';
+  const waiting = setpointQueue.get(key);
+  const stored = typeof value === 'number' ? value : (limits && limits.default_target) || 70;
+  const shown = () => {
+    const queued = setpointQueue.get(key);
+    return queued ? queued.value : stored;
+  };
+  const text = (n, queued) => `${label} ${degrees(n)}${queued ? ' (sending…)' : ''}`;
+  const showAll = () => {
+    const queued = setpointQueue.get(key);
+    document.querySelectorAll(`.device-card[data-device-id="${CSS.escape(device.id)}"] [data-testid="thermo-${kind}-value"]`)
+      .forEach((span) => { span.textContent = text(shown(), queued); });
+  };
+  const press = (delta) => () => {
+    const queued = setpointQueue.get(key) || { value: stored, presses: 0, timer: null };
+    if (queued.presses >= SETPOINT_MAX_PRESSES) {
+      view.app.status.error(`At most ${SETPOINT_MAX_PRESSES} changes at a time: wait a moment for these to be sent.`);
+      return;
+    }
+    const next = queued.value + delta;
+    if (next < limits.min_temperature || next > limits.max_temperature) return;
+    queued.value = next;
+    queued.presses += 1;
+    clearTimeout(queued.timer);
+    queued.timer = setTimeout(() => {
+      setpointQueue.delete(key);
+      if (next !== stored) view.command(device, command, { temperature: next });
+      else showAll();
+    }, SETPOINT_SEND_MS);
+    setpointQueue.set(key, queued);
+    showAll();
+  };
   return el('div', { className: 'thermo-setpoint', testid: `thermo-${kind}` }, [
-    el('span', { testid: `thermo-${kind}-value`, text: `${label} ${degrees(value)}` }),
-    el('button', { type: 'button', className: 'round', testid: `thermo-${kind}-down`, text: '−', 'aria-label': `Lower ${label.toLowerCase()}`, disabled: !usable || start - 1 < limits.min_temperature, onclick: send(-1) }),
-    el('button', { type: 'button', className: 'round', testid: `thermo-${kind}-up`, text: '+', 'aria-label': `Raise ${label.toLowerCase()}`, disabled: !usable || start + 1 > limits.max_temperature, onclick: send(1) }),
+    el('span', { testid: `thermo-${kind}-value`, text: text(waiting ? waiting.value : value, Boolean(waiting)) }),
+    el('button', { type: 'button', className: 'round', testid: `thermo-${kind}-down`, text: '−', 'aria-label': `Lower ${label.toLowerCase()}`, disabled: !usable || stored - 1 < limits.min_temperature, onclick: press(-1) }),
+    el('button', { type: 'button', className: 'round', testid: `thermo-${kind}-up`, text: '+', 'aria-label': `Raise ${label.toLowerCase()}`, disabled: !usable || stored + 1 > limits.max_temperature, onclick: press(1) }),
   ]);
 }
 

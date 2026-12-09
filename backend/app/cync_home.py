@@ -139,8 +139,10 @@ def _import_groups(db: Session, home_id: str, tokens: dict[str, Any]) -> None:
 
 
 def cync_to_kelvin(value: int) -> int:
+    """Cync's 1-100 white scale: 1 is the warmest, 100 the coolest (as the
+    Cync app draws it: amber at 0, blue at 100)."""
     share = (value - 1) / 99
-    return int(round((MAX_KELVIN - share * (MAX_KELVIN - MIN_KELVIN)) / 100) * 100)
+    return int(round((MIN_KELVIN + share * (MAX_KELVIN - MIN_KELVIN)) / 100) * 100)
 
 
 def _read_states(db: Session, home_id: str, tokens: dict[str, Any]) -> None:
@@ -195,8 +197,8 @@ def store_states(db: Session, home_id: str, states: dict[str, dict[str, Any]]) -
 
 
 def kelvin_to_cync(kelvin: int) -> int:
-    """Cync's 1-100 scale: 1 is the coolest white, 100 the warmest."""
-    share = (MAX_KELVIN - kelvin) / (MAX_KELVIN - MIN_KELVIN)
+    """Cync's 1-100 scale: 1 is the warmest white, 100 the coolest."""
+    share = (kelvin - MIN_KELVIN) / (MAX_KELVIN - MIN_KELVIN)
     return max(1, min(100, round(1 + share * 99)))
 
 

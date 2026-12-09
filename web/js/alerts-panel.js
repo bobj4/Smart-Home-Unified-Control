@@ -10,6 +10,13 @@ function keyBytes(text) {
   return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
 }
 
+/** This browser's own subscription, if it has one. */
+async function browserSubscription() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+  const registration = await navigator.serviceWorker.ready;
+  return registration.pushManager.getSubscription();
+}
+
 /** This browser's notifications: turned on (asks permission) or off. */
 async function browserPush(app, on) {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.isSecureContext) {
@@ -48,7 +55,10 @@ class AlertsPanel {
     });
     const email = switchInput('alert-email', mine.email, 'Email me');
     email.disabled = !data.email_available && !mine.email;
-    const push = switchInput('alert-push', mine.push, 'Notifications');
+    // On for this device: notifications are on and this browser is one of mine.
+    const push = switchInput('alert-push', false, 'Notifications');
+    const endpoints = new Set(data.push_devices.map((d) => d.endpoint));
+    browserSubscription().then((sub) => { push.checked = Boolean(mine.push && sub && endpoints.has(sub.endpoint)); }).catch(() => {});
     const note = formNote('alerts-note');
     const save = (changes) => this.app.run(async () => {
       note.textContent = '';
@@ -61,8 +71,14 @@ class AlertsPanel {
     email.addEventListener('change', () => save({ email: email.checked }));
     push.addEventListener('change', () => this.app.run(async () => {
       try {
+        const sub = await browserSubscription().catch(() => null);
         await browserPush(this.app, push.checked);
-        await this.app.api.setMyAlerts(this.app.home.id, { push: push.checked });
+        // Off here: still on for my other devices, if any.
+        const others = [...endpoints].filter((e) => !sub || e !== sub.endpoint).length;
+        await this.app.api.setMyAlerts(this.app.home.id, { push: push.checked || others > 0 });
+        const now = await browserSubscription().catch(() => null);
+        if (sub) endpoints.delete(sub.endpoint);
+        if (now && push.checked) endpoints.add(now.endpoint);
         this.app.status.success(push.checked ? 'Notifications on for this device.' : 'Notifications off for this device.');
       } catch (error) {
         push.checked = !push.checked;

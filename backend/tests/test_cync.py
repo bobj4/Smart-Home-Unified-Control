@@ -221,8 +221,8 @@ def test_commands_reach_cync(client, db, owner, login, csrf, fake, secrets_key):
     assert fake.sent == [
         ("77-1", "power", True),
         ("77-1", "brightness", 40),
-        ("77-1", "color_temp", 1),
         ("77-1", "color_temp", 100),
+        ("77-1", "color_temp", 1),
         ("77-2", "power", False),
     ]
     r = command(client, csrf, home, lamp, "set_color", color="#ff8800")
@@ -252,8 +252,8 @@ def test_colour_bulb_and_failures(client, db, owner, login, csrf, fake, secrets_
 
 
 def test_kelvin_scale():
-    assert cync_home.kelvin_to_cync(6500) == 1
-    assert cync_home.kelvin_to_cync(2000) == 100
+    assert cync_home.kelvin_to_cync(6500) == 100
+    assert cync_home.kelvin_to_cync(2000) == 1
     assert 45 <= cync_home.kelvin_to_cync(4250) <= 55
 
 
@@ -341,7 +341,7 @@ def test_sync_reads_current_state(client, db, owner, login, csrf, fake, secrets_
     ready(client, csrf, login, owner)
     lamp = db.get(Device, device_id(db, owner.home_id, "77-1"))
     state = json.loads(lamp.state)
-    assert (state["on"], state["brightness"], state["color_temp"]) == (True, 30, 6500)
+    assert (state["on"], state["brightness"], state["color_temp"]) == (True, 30, 2000)
     assert json.loads(lamp.capabilities)["mac"] == "A4:C1:38:AA:BB:CC"
     plug = db.get(Device, device_id(db, owner.home_id, "77-2"))
     assert json.loads(plug.state)["on"] is True
@@ -365,8 +365,8 @@ def test_sync_reads_current_state(client, db, owner, login, csrf, fake, secrets_
 def test_cync_state_scale():
     assert cync._mac("a4c138aabbcc") == "A4:C1:38:AA:BB:CC"
     assert cync._mac("not a mac") is None
-    assert cync_home.cync_to_kelvin(1) == 6500
-    assert cync_home.cync_to_kelvin(100) == 2000
+    assert cync_home.cync_to_kelvin(1) == 2000
+    assert cync_home.cync_to_kelvin(100) == 6500
     for kelvin in (2000, 2700, 4000, 6500):
         back = cync_home.cync_to_kelvin(cync_home.kelvin_to_cync(kelvin))
         assert abs(back - kelvin) <= 100
