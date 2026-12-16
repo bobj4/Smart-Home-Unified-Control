@@ -12,6 +12,8 @@ function speakerExtras(view, device, state) {
     value: String(state.volume ?? 20), 'aria-label': `${device.name} volume`, disabled: off,
   });
   volume.addEventListener('change', () => view.command(device, 'set_volume', { volume: Number.parseInt(volume.value, 10) }));
+  const shown = el('span', { className: 'muted', testid: 'speaker-volume-value', text: `${volume.value}%` });
+  whileSliding(volume, (value) => { shown.textContent = `${value}%`; }); // follows the slider
   const words = el('input', { type: 'text', testid: 'speaker-words', maxlength: '300', placeholder: 'Say something', 'aria-label': `What ${device.name} says` });
   const form = el('form', { className: 'row speaker-announce' }, [
     words,
@@ -31,6 +33,7 @@ function speakerExtras(view, device, state) {
         onclick: () => view.command(device, playing ? 'pause' : 'play'),
       }),
       volume,
+      shown,
     ]),
     form,
   ];

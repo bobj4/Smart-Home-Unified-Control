@@ -249,7 +249,8 @@ def test_changes_over_one_connection(monkeypatch):
         "gone": "this device is no longer on the Cync account",
     }
     assert client.calls == [
-        ("combo", "1", True, 50, 10, None),
+        ("combo", "1", True, 50, None, None),
+        ("temp", "1", 10),  # white: its own command after
         ("power", "2", True),
         ("rgb", "2", (0, 0, 255)),
         ("power", "3", False),
@@ -272,15 +273,25 @@ class Mesh(FakeClient):
         super().__init__()
         self.rooms = rooms
 
-    async def set_combo(self, target, on, brightness, color_temp, rgb):
-        self.calls.append(("combo", target.unique_id, on, brightness, color_temp, rgb))
+    def lights(self, target):
         for light in self.rooms.get(target.unique_id, [target]):
             if light.drops:
                 light.drops -= 1
                 continue
+            yield light
+
+    async def set_combo(self, target, on, brightness, color_temp, rgb):
+        """Like the bulbs: a white in the combo does not leave a colour."""
+        self.calls.append(("combo", target.unique_id, on, brightness, color_temp, rgb))
+        for light in self.lights(target):
             light._is_on, light._brightness = on, brightness
-            if color_temp:
-                light._color_temp = color_temp
+            if rgb:
+                light._color_temp, light._rgb = 254, rgb
+
+    async def set_color_temp(self, target, value):
+        self.calls.append(("temp", target.unique_id, value))
+        for light in self.rooms.get(target.unique_id, [target]):
+            light._color_temp = value
 
 
 def test_a_whole_room_goes_as_one_and_missed_lights_are_sent_again(monkeypatch):
@@ -306,9 +317,11 @@ def test_a_whole_room_goes_as_one_and_missed_lights_are_sent_again(monkeypatch):
     )
     assert out == {"1": None, "2": None, "3": None}
     assert client.calls == [
-        ("combo", "room-9", True, 40, 5, None),  # the room, at once
+        ("combo", "room-9", True, 40, None, None),  # the room, at once
+        ("temp", "room-9", 5),
         ("combo", "3", True, 80, None, None),
-        ("combo", "2", True, 40, 5, None),  # it dropped the room's: sent again
+        ("combo", "2", True, 40, None, None),  # it dropped the room's: sent again
+        ("temp", "2", 5),
     ]
     assert (ceiling._brightness, ceiling._color_temp) == (40, 5)
 
@@ -325,3 +338,27 @@ def test_what_a_report_must_show():
     assert cync_batch.reported(light, {"on": True, "rgb": (255, 0, 0)})
     assert not cync_batch.reported(light, {"on": False})
     assert cync_batch.reported(FakeLight("quiet"), {"on": True})  # reports nothing
+
+
+def test_red_lights_go_back_to_white(monkeypatch):
+    """Reset after a red scene: back to 2900 K, not left red."""
+
+    async def no_hub_wait(api):
+        return None
+
+    monkeypatch.setattr(cync_batch.cync, "ensure_hub", no_hub_wait)
+    lamp = Reporting("1")
+    lamp._is_on, lamp._brightness, lamp._color_temp, lamp._rgb = (
+        True,
+        80,
+        254,
+        (255, 0, 0),
+    )
+    client = Mesh({})
+    api = type("Api", (), {})()
+    api._command_client = client
+    api.get_devices = lambda: [lamp]
+    back = {"on": True, "brightness": 80, "color_temp": cync_home.kelvin_to_cync(2900)}
+    assert in_thread(cync_batch._all(api, {"1": back})) == {"1": None}
+    assert lamp._color_temp == back["color_temp"]
+    assert client.calls[-1] == ("temp", "1", back["color_temp"])

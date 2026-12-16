@@ -84,14 +84,24 @@ class TvRemote {
     this.app.devices.load().catch((error) => this.app.handleError(error));
   }
 
+  /** A mark that moves on with every command: a device list read before
+   * the latest command must not undo what that command just showed. */
+  mark() {
+    return this.commands || 0;
+  }
+
   /** Keep the open remote in step with a fresh device list. */
-  refresh(devices) {
+  refresh(devices, mark = this.mark()) {
     if (!this.device) return;
+    const stale = mark !== this.mark();
     let fresh = devices.find((d) => d.id === this.device.id);
     if (!fresh || !fresh.controllable) {
-      this.close();
+      if (!stale) this.close();
       return;
     }
+    // Read before the latest command: its names and apps are news, its
+    // state is not (the command's answer is newer).
+    if (stale) fresh = { ...fresh, state: this.device.state, pending: this.device.pending || null };
     const live = this.liveInput;
     if (live && fresh.state && fresh.state.input === live.saved) fresh = { ...fresh, state: { ...fresh.state, input: live.current } };
     else this.liveInput = null;
@@ -108,8 +118,10 @@ class TvRemote {
 
   send(command, payload = {}) {
     const device = this.device;
+    this.commands = this.mark() + 1;
     return this.app.run(async () => {
       const result = await this.app.api.sendCommand(this.app.home.id, device.id, command, payload);
+      this.commands = this.mark() + 1;
       if (this.device && this.device.id === device.id) {
         this.device.state = result.state;
         this.device.pending = result.pending || null;
@@ -177,6 +189,9 @@ class TvRemote {
 
     const level = el('input', { type: 'range', min: '0', max: '100', step: '1', testid: 'remote-volume-level', value: String(s.volume), disabled: off, 'aria-label': 'Volume level' });
     level.addEventListener('change', () => this.send('set_volume', { level: Number(level.value) }));
+    whileSliding(level, (value) => { // the number follows the slider
+      screen.querySelector('[data-testid="remote-volume"]').textContent = `Volume ${value}`;
+    });
     const channel = el('input', { type: 'number', min: '1', max: '9999', testid: 'remote-channel-input', inputmode: 'numeric', disabled: off, 'aria-label': 'Channel number' });
     const goTo = () => {
       const number = Number(channel.value);
