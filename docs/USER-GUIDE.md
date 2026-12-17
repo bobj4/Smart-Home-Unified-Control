@@ -220,6 +220,11 @@ devices):
   as a card (On mains / On battery / Low battery, battery, time left), and
   "The power goes out or comes back..." in My Account › Alerts tells you.
   See docs/UPS.md.
+- **Ecowitt, Ambient Weather, WeatherFlow Tempest** (admins): point the
+  station at this server as the panel says, then **Add** it from the
+  stations heard on your network (a name and units). It shows as cards:
+  the station and each of its sensors. Leak sensors alert ("A leak sensor
+  finds water" in My Account › Alerts). See docs/WEATHER.md.
 - **Frigate cameras**: the Frigate server's address and login, and which
   detections send a camera alert.
 - **Demo Devices**: simulated devices for trying the app.

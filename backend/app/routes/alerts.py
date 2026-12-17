@@ -32,6 +32,7 @@ Kind = Literal[
     "nest",
     "input",
     "ups",
+    "leak",
 ]
 
 

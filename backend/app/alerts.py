@@ -17,6 +17,8 @@ see app/device_alerts.py; camera labels are in Integrations > Frigate):
   input         an input triggers (app/inputs.change)
   ups           the UPS goes on battery, its battery runs low, the power
                 comes back (app/ups_home.refresh)
+  leak          a weather station's leak sensor finds water
+                (app/weather_home.store)
 
 Each person picks the kinds they want and how (My Account > Alerts):
 nothing is sent until they do, and once they have chosen, their bell (and
@@ -74,6 +76,7 @@ KINDS = {
     "nest": "Google Nest needs signing in again",
     "input": "An input triggers (an alarm relay, say)",
     "ups": "The power goes out or comes back (the UPS), or its battery runs low",
+    "leak": "A leak sensor finds water (Ecowitt, Ambient Weather)",
 }
 PUSH_KEY = "webpush"
 # Push services browsers use; nothing else is ever sent a notification.

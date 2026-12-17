@@ -35,6 +35,7 @@ from app import (
     tv_sources,
     ups_home,
     verbose,
+    weather_home,
 )
 from app.db_config import SessionLocal
 from app.features import integration_enabled
@@ -173,6 +174,7 @@ def refresh_all(db: Session) -> None:
             (sonos_home.refresh, "sonos"),
             (shelly_home.refresh, "shelly"),
             (ups_home.refresh, "ups"),
+            (weather_home.refresh, "weather stations"),
         )
         for step, integration in steps:
             start = time.monotonic()

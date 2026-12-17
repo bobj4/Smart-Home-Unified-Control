@@ -44,6 +44,8 @@ through the backend's permission checks and device safety limits.
   and use today on the Energy window (docs/SHELLY.md)
 - **UPS (NUT)**: the server's UPS through Network UPS Tools; alerts when
   the power goes out, comes back, or the battery runs low (docs/UPS.md)
+- **Weather stations**: Ecowitt, Ambient Weather and WeatherFlow Tempest on
+  the home network, as sensor cards; leak sensors alert (docs/WEATHER.md)
 - **Demo Devices** to try the app without hardware
 
 ## Features

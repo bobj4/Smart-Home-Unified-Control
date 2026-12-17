@@ -35,8 +35,17 @@ STATES = {
     "person": ("home", "away"),
     "input": ("triggered", "clear"),
 }
-# inputs, and Zigbee sensors (contact, motion, leak...)
-INPUT_INTEGRATIONS = ("url_inputs", "mqtt_inputs", "wired_inputs", "zigbee2mqtt")
+# inputs, Zigbee sensors (contact, motion, leak...) and weather stations'
+# leak sensors
+INPUT_INTEGRATIONS = (
+    "url_inputs",
+    "mqtt_inputs",
+    "wired_inputs",
+    "zigbee2mqtt",
+    "ecowitt",
+    "ambient_weather",
+)
+SENSOR_INPUTS = ("zigbee2mqtt", "ecowitt", "ambient_weather")  # binary ones only
 
 
 class ConditionError(ValueError):
@@ -52,7 +61,7 @@ def _input_card(db: Session, home_id: str, device_id: str) -> Device | None:
         or device.type != "sensor"
     ):
         return None
-    if device.integration == "zigbee2mqtt" and not json.loads(
+    if device.integration in SENSOR_INPUTS and not json.loads(
         device.capabilities or "{}"
     ).get("binary"):
         return None  # a thermometer, say: nothing to trigger
