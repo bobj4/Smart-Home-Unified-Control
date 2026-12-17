@@ -17,6 +17,22 @@ LIGHT_DEFAULTS: dict[str, Any] = {
 PLUG_DEFAULTS: dict[str, Any] = {"on": False}
 MIN_KELVIN, MAX_KELVIN = 2000, 6500
 HEX_COLOR = re.compile(r"^#[0-9a-f]{6}$")
+RGB_SLACK = 16  # in each channel (0-255)
+SHADE_SLACK = 0.12  # in each channel's share of the strongest
+
+
+def close_rgb(x: tuple[int, ...], y: tuple[int, ...]) -> bool:
+    """Two colours alike, allowing for a bulb's own rounding: near in each
+    channel, or the same shade at another strength (a Cync bulb told
+    #ff0000 reports #e00000)."""
+    if all(abs(i - j) <= RGB_SLACK for i, j in zip(x, y, strict=True)):
+        return True
+    top_x, top_y = max(x), max(y)
+    if top_x < 32 or top_y < 32:
+        return False  # too dark to tell shades apart
+    return all(
+        abs(i / top_x - j / top_y) <= SHADE_SLACK for i, j in zip(x, y, strict=True)
+    )
 
 
 class LightError(Exception):

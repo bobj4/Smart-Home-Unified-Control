@@ -134,8 +134,7 @@ def _part(aspect: str, state: dict[str, Any]) -> tuple[Any, ...]:
 # How far a device's own report may be from what it was told and still be
 # the same (bulbs round brightness, colour temperature and colours).
 BRIGHTNESS_SLACK = 3
-KELVIN_SLACK = 150
-RGB_SLACK = 16
+KELVIN_SLACK = 150  # colours: lights.close_rgb
 
 
 def _rgb(text: Any) -> tuple[int, ...] | None:
@@ -163,7 +162,9 @@ def same(aspect: str, a: dict[str, Any], b: dict[str, Any]) -> bool:
         if mode == "rgb":
             x, y = _rgb(a.get("color")), _rgb(b.get("color"))
             if x and y:
-                return all(abs(i - j) <= RGB_SLACK for i, j in zip(x, y, strict=True))
+                from app.lights import close_rgb
+
+                return close_rgb(x, y)
     return _part(aspect, a) == _part(aspect, b)
 
 

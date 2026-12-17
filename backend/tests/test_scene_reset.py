@@ -284,3 +284,46 @@ def test_hue_scene_resets_only_its_own_lights(
     assert state(db, desk)["brightness"] == 40
     assert state(db, hall)["on"] is False and state(db, hall)["brightness"] == 70
     assert state(db, other)["on"] is True
+
+
+def test_reset_puts_white_back_after_the_bulbs_own_report_of_the_red(
+    client, db, owner, login, csrf, make_device
+):
+    """A Cync bulb told #ff0000 reports #e00000: still the scene's red, so
+    Reset puts the white back (it used to take it for a change by hand)."""
+    lamp = make_device(owner.home_id, name="Master Bedroom Downlight 1")
+    put_state(db, lamp, on=True, brightness=60, color_mode="temp", color_temp=2900)
+    assert login(client, owner).status_code == 200
+    made = scene(
+        client, csrf, owner.home_id, [step(lamp, "set_color", color="#ff0000")]
+    )
+    for _ in range(2):  # every time, not only the first
+        client.post(
+            base(owner.home_id, f"/scenes/{made['id']}/run"), headers=csrf(client)
+        )
+        assert state(db, lamp)["color_mode"] == "rgb"
+        put_state(db, lamp, color="#e00000")  # the bulb's report
+        r = client.post(
+            base(owner.home_id, f"/scenes/{made['id']}/reset"), headers=csrf(client)
+        )
+        assert r.json() == {"done": 1, "failed": []}
+        now = state(db, lamp)
+        assert (now["color_mode"], now["color_temp"]) == ("temp", 2900)
+    # Another colour set by hand since is still left alone.
+    client.post(base(owner.home_id, f"/scenes/{made['id']}/run"), headers=csrf(client))
+    put_state(db, lamp, color="#0000ff")
+    r = client.post(
+        base(owner.home_id, f"/scenes/{made['id']}/reset"), headers=csrf(client)
+    )
+    assert state(db, lamp)["color"] == "#0000ff"
+
+
+def test_colours_alike_allow_for_rounding():
+    from app.lights import close_rgb
+
+    assert close_rgb((255, 0, 0), (224, 0, 0))  # the same red, dimmer
+    assert close_rgb((255, 128, 0), (230, 118, 4))
+    assert close_rgb((0, 0, 0), (10, 4, 0))
+    assert not close_rgb((255, 0, 0), (255, 64, 0))  # red and orange
+    assert not close_rgb((255, 0, 0), (0, 0, 255))
+    assert not close_rgb((20, 0, 0), (0, 0, 20))  # too dark to tell: not alike
