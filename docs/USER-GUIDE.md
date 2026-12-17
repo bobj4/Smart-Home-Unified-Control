@@ -225,6 +225,12 @@ devices):
   stations heard on your network (a name and units). It shows as cards:
   the station and each of its sensors. Leak sensors alert ("A leak sensor
   finds water" in My Account › Alerts). See docs/WEATHER.md.
+- **Home AI (agents)** (admins): AI agents (Claude, ChatGPT, scripts) use
+  the home with an API key. Its settings are on their own page, **Settings
+  › AI Agents**, shown while the integration is on: what agents may do
+  (allowed, ask a person first, never), keys (read or control, which
+  devices, where from, expiry, signed requests), requests waiting for
+  approval, and recent activity. See docs/AI-AGENTS.md.
 - **Frigate cameras**: the Frigate server's address and login, and which
   detections send a camera alert.
 - **Demo Devices**: simulated devices for trying the app.

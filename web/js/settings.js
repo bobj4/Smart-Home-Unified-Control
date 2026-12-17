@@ -9,6 +9,7 @@ const SETTINGS_SECTIONS = [
   { id: 'admin', label: 'Admin', intro: 'Users, home name, login rules, schedules, email server and HTTPS.', role: 'admin' },
   { id: 'devices', label: 'Devices', intro: 'Rename devices, choose their room, and what each alerts about (its bell).', role: 'operator' },
   { id: 'integrations', label: 'Integrations', intro: 'Device brands this home uses. A brand that is off accepts no commands and no new devices.', role: 'operator' },
+  { id: 'ai', label: 'AI Agents', intro: 'What AI agents may see and do in this home, their keys, and their requests waiting for approval.', role: 'admin', integration: 'home_ai' },
   { id: 'safety', label: 'Safety Settings', intro: 'Thermostats and water heaters only accept targets inside these limits (new devices start at the default target), and who may change thermostat installer settings.', role: 'operator' },
   { id: 'activity', label: 'Activity Log', intro: 'Logins, setting changes and device commands, newest first.', role: 'admin' },
 ];
@@ -36,12 +37,31 @@ class SettingsView {
   }
 
   visibleSections() {
-    return SETTINGS_SECTIONS.filter((s) => !s.role || this.app.can(s.role));
+    const on = this.integrationsOn || new Set();
+    return SETTINGS_SECTIONS.filter((s) => (!s.role || this.app.can(s.role)) && (!s.integration || on.has(s.integration)));
+  }
+
+  /** The integrations that are on (some categories follow one): the devices
+   * page's list, or asked for when it has not loaded this home yet. */
+  async loadIntegrationsOn() {
+    const devices = this.app.devices;
+    const homeId = this.app.home.id;
+    if (!devices.integrationsOn || devices.integrationsHome !== homeId) {
+      try {
+        const rows = await this.app.api.getIntegrations(homeId);
+        devices.integrationsOn = new Set(rows.filter((r) => r.enabled).map((r) => r.id));
+        devices.integrationsHome = homeId;
+      } catch (error) {
+        devices.integrationsOn = new Set();
+      }
+    }
+    this.integrationsOn = devices.integrationsOn;
   }
 
   /** `live`: the background refresh, which never replaces what someone is
    * typing into, and swaps the page in only once it is built. */
   async load(sectionId, { live = false } = {}) {
+    await this.loadIntegrationsOn();
     const sections = this.visibleSections();
     const current = sections.find((s) => s.id === sectionId) || sections[0];
     // "#/settings" and "#/settings/account" show the same page: draw it once,
@@ -138,6 +158,7 @@ class SettingsView {
       case 'safety': return this.home.renderSafety(panel);
       case 'activity': return this.home.renderActivity(panel);
       case 'admin': return this.renderAdmin(panel);
+      case 'ai': return new AiAgentsSection(this.app).render(panel);
       default: return null;
     }
   }

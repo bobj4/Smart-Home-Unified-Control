@@ -190,6 +190,14 @@ INTEGRATIONS: tuple[Integration, ...] = (
         False,
         True,
     ),
+    Integration(
+        "home_ai",
+        "Home AI (agents)",
+        "AI agents (Claude, ChatGPT and others) see and control the home through"
+        " MCP or REST with an API key, within the rules in Settings > AI Agents.",
+        False,
+        True,
+    ),
 )
 BY_ID = {i.id: i for i in INTEGRATIONS}
 

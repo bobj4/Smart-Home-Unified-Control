@@ -1010,3 +1010,90 @@ class ThermostatReading(Base):
         String(10)
     )  # heating, cooling, idle, off
     mode: Mapped[str | None] = mapped_column(String(12))
+
+
+class AiKey(Base):
+    """An API key for AI agents (app/ai_access.py): shown once, kept as a
+    SHA-256 hash. Its permissions: read only or control too, which devices
+    (devices: JSON list of ids, None for all), where from (networks: JSON
+    list of "home", "any" or addresses), and, with public_key (Ed25519,
+    base64), every request must be signed with its private key."""
+
+    __tablename__ = "ai_keys"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    home_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("homes.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(60))
+    prefix: Mapped[str] = mapped_column(String(12), unique=True, index=True)
+    secret_hash: Mapped[str] = mapped_column(String(64))
+    can_control: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sa_false()
+    )
+    devices: Mapped[str | None] = mapped_column(Text)
+    networks: Mapped[str] = mapped_column(Text, default='["home"]')
+    public_key: Mapped[str | None] = mapped_column(String(64))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_ip: Mapped[str | None] = mapped_column(String(45))
+
+
+class AiSettings(Base):
+    """A home's rules for AI agents: for each kind of action (rules: JSON,
+    "allow", "approve" or "never"), how long a request waits for someone to
+    approve it, how many requests a key may make a minute, and which ways in
+    are open (MCP, REST)."""
+
+    __tablename__ = "ai_settings"
+
+    home_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("homes.id", ondelete="CASCADE"), primary_key=True
+    )
+    rules: Mapped[str] = mapped_column(Text, default="{}")
+    approval_minutes: Mapped[int] = mapped_column(
+        Integer, default=2, server_default="2"
+    )
+    rate_per_minute: Mapped[int] = mapped_column(
+        Integer, default=60, server_default="60"
+    )
+    mcp: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
+    rest: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
+
+
+class AiApproval(Base):
+    """An AI agent's request that waits for a person (an admin) to approve
+    it: a device command, a scene, Away Mode. status: pending, done, failed,
+    denied or expired; result: what running it gave (JSON)."""
+
+    __tablename__ = "ai_approvals"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    home_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("homes.id", ondelete="CASCADE"), index=True
+    )
+    key_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("ai_keys.id", ondelete="SET NULL")
+    )
+    key_name: Mapped[str] = mapped_column(String(60))
+    kind: Mapped[str] = mapped_column(String(10))  # device, scene, away
+    target_id: Mapped[str | None] = mapped_column(String(36))
+    command: Mapped[str] = mapped_column(String(50))
+    payload: Mapped[str] = mapped_column(Text, default="{}")
+    summary: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(10), default="pending")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    result: Mapped[str | None] = mapped_column(Text)

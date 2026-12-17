@@ -213,4 +213,22 @@ Object.assign(SmartHomeAPI.prototype, {
   removeWeatherStation(homeId, brand, deviceId) {
     return this.del(`/homes/${enc(homeId)}/integrations/weather/${enc(brand)}/stations/${enc(deviceId)}`);
   },
+  getAi(homeId) {
+    return this.get(`/homes/${enc(homeId)}/ai`);
+  },
+  saveAiSettings(homeId, body) {
+    return this.put(`/homes/${enc(homeId)}/ai/settings`, body);
+  },
+  createAiKey(homeId, body) {
+    return this.post(`/homes/${enc(homeId)}/ai/keys`, body);
+  },
+  changeAiKey(homeId, keyId, body) {
+    return this.put(`/homes/${enc(homeId)}/ai/keys/${enc(keyId)}`, body);
+  },
+  deleteAiKey(homeId, keyId) {
+    return this.del(`/homes/${enc(homeId)}/ai/keys/${enc(keyId)}`);
+  },
+  decideAi(homeId, approvalId, approve) {
+    return this.post(`/homes/${enc(homeId)}/ai/approvals/${enc(approvalId)}`, { approve });
+  },
 });

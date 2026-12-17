@@ -30,6 +30,8 @@ from app.routes import (
     account,
     admin,
     admin_sessions,
+    ai_admin,
+    ai_agent,
     audit_log,
     auth,
     background,
@@ -234,6 +236,8 @@ app.include_router(sonos.router)
 app.include_router(shelly.router)
 app.include_router(ups.router)
 app.include_router(weather.router)
+app.include_router(ai_agent.router)
+app.include_router(ai_admin.router)
 app.include_router(rheem.usage_router)
 app.include_router(thermostat.router)
 app.include_router(login_times.router)

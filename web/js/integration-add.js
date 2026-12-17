@@ -10,7 +10,7 @@ const SETUP_PANELS = {
   cync: 'cync-account', rheem_econet: 'rheem-account', frigate: 'frigate-server', samsung_tv: 'samsung-tvs',
   lg_tv: 'lg-tvs', roku_tv: 'roku-tvs', hue: 'hue', ratgdo: 'ratgdo-doors', kasa: 'kasa-devices',
   google_nest: 'nest', zigbee2mqtt: 'zigbee2mqtt', wiz: 'lan-wiz', govee: 'lan-govee', sonos: 'sonos', shelly: 'lan-shelly', ups: 'ups',
-  ecowitt: 'weather-ecowitt', ambient_weather: 'weather-ambient_weather', tempest: 'weather-tempest',
+  ecowitt: 'weather-ecowitt', ambient_weather: 'weather-ambient_weather', tempest: 'weather-tempest', home_ai: 'home-ai',
   url_inputs: 'inputs-webhook', mqtt_inputs: 'inputs-mqtt', wired_inputs: 'inputs-wired',
 };
 
@@ -27,6 +27,7 @@ function addIntegrationRow(view, rows) {
     if (!id) return;
     view.app.run(async () => {
       const saved = await view.app.api.setIntegration(view.app.home.id, id, true);
+      view.app.devices.integrationsHome = null; // the Settings menu follows some
       view.app.status.success(`${saved.name} turned on. Set it up below.`);
       view.app.settings.shown = null;
       await view.app.settings.load('integrations');
@@ -49,6 +50,7 @@ function integrationRemoveButton(view, row) {
         type: 'button', className: 'danger', testid: 'integration-remove-confirm', text: 'Remove',
         onclick: () => view.app.run(async () => {
           const saved = await view.app.api.setIntegration(view.app.home.id, row.id, false);
+          view.app.devices.integrationsHome = null;
           view.app.status.success(`${saved.name} removed. Add it again from "Add integration".`);
           view.app.settings.shown = null;
           await view.app.settings.load('integrations');
