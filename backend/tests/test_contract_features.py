@@ -15,6 +15,7 @@ from app.models import AuditEvent, Device
 
 ACCOUNT = "/api/v1/account"
 # Hue, Kasa, LG, Roku and ratgdo added with the owner's approval (new integrations, 2026-11-05).
+# Ecowitt, Ambient Weather and Tempest added with the owner's approval (2026-12-16).
 INTEGRATION_IDS = [
     "simulated",
     "cync",
@@ -36,6 +37,9 @@ INTEGRATION_IDS = [
     "sonos",
     "shelly",
     "ups",
+    "ecowitt",
+    "ambient_weather",
+    "tempest",
 ]
 
 

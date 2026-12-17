@@ -167,6 +167,29 @@ INTEGRATIONS: tuple[Integration, ...] = (
         False,
         True,
     ),
+    Integration(
+        "ecowitt",
+        "Ecowitt",
+        "Ecowitt weather stations, gateways and their sensors (temperature,"
+        " wind, rain, soil, leak, air quality) on the home network.",
+        False,
+        True,
+    ),
+    Integration(
+        "ambient_weather",
+        "Ambient Weather",
+        "Ambient Weather stations (WS-2902 and others) on the home network,"
+        " through their console's custom server upload.",
+        False,
+        True,
+    ),
+    Integration(
+        "tempest",
+        "WeatherFlow Tempest",
+        "A Tempest weather station, through its hub's broadcasts on the home network.",
+        False,
+        True,
+    ),
 )
 BY_ID = {i.id: i for i in INTEGRATIONS}
 

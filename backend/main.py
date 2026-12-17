@@ -21,6 +21,7 @@ from app import (
     neighbors,
     presence_watch,
     refresh,
+    weather_watch,
     zigbee2mqtt,
 )
 from app.db_config import settings
@@ -71,6 +72,7 @@ from app.routes import (
     ups,
     user_info,
     verbose,
+    weather,
     zigbee,
 )
 from app.routes import alerts as alerts_routes
@@ -137,6 +139,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if settings.REFRESH_SECONDS > 0
         else None
     )
+    # Weather stations: their uploads and broadcasts (app/weather_watch.py).
+    weather_stations = (
+        asyncio.create_task(weather_watch.run_forever())
+        if settings.REFRESH_SECONDS > 0
+        else None
+    )
     # Schedules and Scenes: the server runs schedules when they are due.
     schedules = (
         asyncio.create_task(automation.run_forever())
@@ -158,11 +166,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         watching_inputs,
         watching_phones,
         zigbee_bridges,
+        weather_stations,
         schedules,
         backups,
     ):
         if running is not None:
             running.cancel()
+    if weather_stations is not None:
+        weather_watch.stop_all()
 
 
 # API docs are off (M8): they would describe every route to anyone.
@@ -222,6 +233,7 @@ for lan_router in lan_lights.routers:
 app.include_router(sonos.router)
 app.include_router(shelly.router)
 app.include_router(ups.router)
+app.include_router(weather.router)
 app.include_router(rheem.usage_router)
 app.include_router(thermostat.router)
 app.include_router(login_times.router)

@@ -201,4 +201,16 @@ Object.assign(SmartHomeAPI.prototype, {
   removeUps(homeId) {
     return this.del(`/homes/${enc(homeId)}/integrations/ups/nut`);
   },
+  getWeather(homeId, brand) {
+    return this.get(`/homes/${enc(homeId)}/integrations/weather/${enc(brand)}`);
+  },
+  addWeatherStation(homeId, brand, body) {
+    return this.post(`/homes/${enc(homeId)}/integrations/weather/${enc(brand)}/stations`, body);
+  },
+  setWeatherUnits(homeId, brand, deviceId, units) {
+    return this.put(`/homes/${enc(homeId)}/integrations/weather/${enc(brand)}/stations/${enc(deviceId)}`, { units });
+  },
+  removeWeatherStation(homeId, brand, deviceId) {
+    return this.del(`/homes/${enc(homeId)}/integrations/weather/${enc(brand)}/stations/${enc(deviceId)}`);
+  },
 });
