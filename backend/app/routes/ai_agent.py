@@ -1,0 +1,366 @@
+"""The Home AI integration's doors for AI agents (docs/AI-AGENTS.md), with an
+API key, not a login (app/ai_access.py checks every request):
+
+- MCP (Model Context Protocol, Streamable HTTP, no sessions): POST
+  /api/v1/ai/mcp takes JSON-RPC (initialize, tools/list, tools/call, ping)
+  and answers JSON. Its tools do what the REST routes do.
+- REST: /api/v1/ai/home, /devices, /devices/{id}, /devices/{id}/command,
+  /scenes, /scenes/{id}/run, /away, /approvals/{id}.
+
+No cookies are read here, so a browser cannot be made to call these with a
+person's login (and requests with an Origin from elsewhere are refused).
+"""
+
+import json
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+
+from app import ai_access, ai_actions
+from app.ai_access import AiError, Caller
+from app.db_config import get_db
+from app.dependencies import client_ip
+
+router = APIRouter(prefix="/api/v1/ai", tags=["ai"])
+PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+SERVER = {"name": "smart-home", "title": "Smart Home", "version": "1.0.0"}
+INSTRUCTIONS = (
+    "Controls a home's lights, plugs, thermostats, TVs, speakers, water"
+    " heaters and garage doors, its scenes and Away Mode. Start with get_home."
+    " Each device lists the commands it takes and whether you may use them"
+    " (control: allow; approve: a person must approve first; never or read"
+    " only: you may not). An action that needs approval answers"
+    " waiting_for_approval with an approval_id: tell the user, then ask"
+    " check_approval later."
+)
+MAX_BODY = 65_536
+
+
+def _http(error: AiError) -> HTTPException:
+    headers = {"WWW-Authenticate": "Bearer"} if error.status_code == 401 else None
+    return HTTPException(error.status_code, error.reason, headers=headers)
+
+
+def _same_origin(request: Request) -> None:
+    """MCP's rule against DNS rebinding: a browser page from elsewhere."""
+    origin = request.headers.get("origin")
+    if origin and origin.rstrip("/") != str(request.base_url).rstrip("/"):
+        raise HTTPException(403, "requests from web pages are not accepted")
+
+
+async def _caller(request: Request, db: Session, way: str) -> Caller:
+    _same_origin(request)
+    body = await request.body()
+    if len(body) > MAX_BODY:
+        raise HTTPException(413, "request too large")
+    path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    try:
+        return await run_in_threadpool(
+            ai_access.authenticate,
+            db,
+            request.headers,
+            client_ip(request),
+            request.method,
+            path,
+            body,
+            way,
+        )
+    except AiError as error:
+        raise _http(error) from None
+
+
+async def rest_caller(request: Request, db: Session = Depends(get_db)) -> Caller:
+    return await _caller(request, db, "rest")
+
+
+def _do(call: Any, *args: Any) -> Any:
+    try:
+        return call(*args)
+    except AiError as error:
+        raise _http(error) from None
+
+
+# ------------------------------------------------------------ REST
+
+
+class CommandIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    command: str = Field(min_length=1, max_length=50, pattern=r"^[a-z_]+$")
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class AwayIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    on: StrictBool
+
+
+@router.get("/home")
+def home(caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)) -> Any:
+    return _do(ai_actions.overview, db, caller)
+
+
+@router.get("/devices")
+def devices(
+    room: str | None = None,
+    type: str | None = None,  # noqa: A002 (the query's name)
+    caller: Caller = Depends(rest_caller),
+    db: Session = Depends(get_db),
+) -> Any:
+    return _do(ai_actions.devices, db, caller, room, type)
+
+
+@router.get("/devices/{device_id}")
+def device(
+    device_id: str, caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)
+) -> Any:
+    return _do(ai_actions.get_device, db, caller, device_id)
+
+
+@router.post("/devices/{device_id}/command")
+def command(
+    device_id: str,
+    body: CommandIn,
+    caller: Caller = Depends(rest_caller),
+    db: Session = Depends(get_db),
+) -> Any:
+    return _do(ai_actions.control, db, caller, device_id, body.command, body.payload)
+
+
+@router.get("/scenes")
+def scenes(caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)) -> Any:
+    return _do(ai_actions.scenes, db, caller)
+
+
+@router.post("/scenes/{scene_id}/run")
+def run_scene(
+    scene_id: str, caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)
+) -> Any:
+    return _do(ai_actions.run_scene, db, caller, scene_id)
+
+
+@router.put("/away")
+def away(
+    body: AwayIn, caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)
+) -> Any:
+    return _do(ai_actions.set_away, db, caller, body.on)
+
+
+@router.get("/approvals/{approval_id}")
+def check_approval(
+    approval_id: str,
+    caller: Caller = Depends(rest_caller),
+    db: Session = Depends(get_db),
+) -> Any:
+    return _do(ai_actions.approval, db, caller, approval_id)
+
+
+# ------------------------------------------------------------ MCP
+
+
+def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": False,
+    }
+
+
+ID = {"type": "string", "maxLength": 36}
+TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "get_home",
+        "description": "The home: Away Mode, rooms, every device you may see with its state, the commands it takes and whether you may use them.",
+        "inputSchema": _schema({}, []),
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "list_devices",
+        "description": "Devices, optionally only one room's or one type's (light, plug, thermostat, tv, speaker, water_heater, garage_door, sensor).",
+        "inputSchema": _schema(
+            {
+                "room": {"type": "string", "maxLength": 50},
+                "type": {"type": "string", "maxLength": 20},
+            },
+            [],
+        ),
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "get_device",
+        "description": "One device: its state and the commands it takes.",
+        "inputSchema": _schema({"device_id": ID}, ["device_id"]),
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "control_device",
+        "description": "Send a device one of its commands (see its commands: name and payload). May answer waiting_for_approval: a person must approve it first.",
+        "inputSchema": _schema(
+            {
+                "device_id": ID,
+                "command": {"type": "string", "pattern": "^[a-z_]+$", "maxLength": 50},
+                "payload": {"type": "object"},
+            },
+            ["device_id", "command"],
+        ),
+        "annotations": {"readOnlyHint": False, "destructiveHint": False},
+    },
+    {
+        "name": "list_scenes",
+        "description": "The home's scenes, and whether you may run each.",
+        "inputSchema": _schema({}, []),
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "run_scene",
+        "description": "Run a scene. May answer waiting_for_approval.",
+        "inputSchema": _schema({"scene_id": ID}, ["scene_id"]),
+        "annotations": {"readOnlyHint": False},
+    },
+    {
+        "name": "set_away_mode",
+        "description": "Turn the home's Away Mode on or off. May answer waiting_for_approval.",
+        "inputSchema": _schema({"on": {"type": "boolean"}}, ["on"]),
+        "annotations": {"readOnlyHint": False},
+    },
+    {
+        "name": "check_approval",
+        "description": "How a request that waited for approval went: waiting_for_approval, done, failed, denied or expired.",
+        "inputSchema": _schema({"approval_id": ID}, ["approval_id"]),
+        "annotations": {"readOnlyHint": True},
+    },
+]
+
+
+def _arguments(arguments: dict[str, Any], tool: dict[str, Any]) -> dict[str, Any]:
+    schema = tool["inputSchema"]
+    unknown = set(arguments) - set(schema["properties"])
+    missing = [k for k in schema["required"] if k not in arguments]
+    if unknown or missing:
+        raise AiError(422, f"arguments: unknown {sorted(unknown)}, missing {missing}")
+    for name, value in arguments.items():
+        kind = schema["properties"][name]["type"]
+        ok = {
+            "string": isinstance(value, str)
+            and len(value) <= schema["properties"][name].get("maxLength", 200),
+            "boolean": isinstance(value, bool),
+            "object": isinstance(value, dict),
+        }[kind]
+        if not ok:
+            raise AiError(422, f"{name} must be a {kind}")
+    return arguments
+
+
+def call_tool(db: Session, caller: Caller, name: str, arguments: dict[str, Any]) -> Any:
+    tool = next((t for t in TOOLS if t["name"] == name), None)
+    if tool is None:
+        raise AiError(404, f"no tool called {name}")
+    args = _arguments(arguments, tool)
+    if name == "get_home":
+        return ai_actions.overview(db, caller)
+    if name == "list_devices":
+        return {
+            "devices": ai_actions.devices(
+                db, caller, args.get("room"), args.get("type")
+            )
+        }
+    if name == "get_device":
+        return ai_actions.get_device(db, caller, args["device_id"])
+    if name == "control_device":
+        command = args["command"]
+        return ai_actions.control(
+            db, caller, args["device_id"], command, args.get("payload") or {}
+        )
+    if name == "list_scenes":
+        return {"scenes": ai_actions.scenes(db, caller)}
+    if name == "run_scene":
+        return ai_actions.run_scene(db, caller, args["scene_id"])
+    if name == "set_away_mode":
+        return ai_actions.set_away(db, caller, args["on"])
+    return ai_actions.approval(db, caller, args["approval_id"])
+
+
+def _error(id_: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": id_, "error": {"code": code, "message": message}}
+
+
+def handle(db: Session, caller: Caller, message: Any) -> dict[str, Any] | None:
+    """One JSON-RPC message; None for a notification (no answer)."""
+    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
+        return _error(None, -32600, "not a JSON-RPC 2.0 request")
+    method = message.get("method")
+    if "id" not in message:
+        return None  # notifications/initialized and the like
+    id_ = message["id"]
+    if not isinstance(method, str):
+        return _error(id_, -32600, "no method")
+    params = message.get("params") or {}
+    if not isinstance(params, dict):
+        return _error(id_, -32602, "params must be an object")
+    if method == "initialize":
+        asked = params.get("protocolVersion")
+        result: dict[str, Any] = {
+            "protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[1],
+            "capabilities": {"tools": {"listChanged": False}},
+            "serverInfo": SERVER,
+            "instructions": INSTRUCTIONS,
+        }
+    elif method == "ping":
+        result = {}
+    elif method == "tools/list":
+        result = {"tools": TOOLS}
+    elif method == "tools/call":
+        name = params.get("name")
+        arguments = params.get("arguments") or {}
+        if not isinstance(name, str) or not isinstance(arguments, dict):
+            return _error(id_, -32602, "tools/call needs a name and arguments")
+        try:
+            out = call_tool(db, caller, name, arguments)
+            result = {
+                "content": [{"type": "text", "text": json.dumps(out, default=str)}],
+                "isError": False,
+            }
+        except AiError as error:
+            result = {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": f"Refused ({error.status_code}): {error.reason}",
+                    }
+                ],
+                "isError": True,
+            }
+    else:
+        return _error(id_, -32601, f"no method {method}")
+    return {"jsonrpc": "2.0", "id": id_, "result": result}
+
+
+@router.post("/mcp")
+async def mcp(request: Request, db: Session = Depends(get_db)) -> Response:
+    caller = await _caller(request, db, "mcp")
+    try:
+        message = json.loads(await request.body())
+    except ValueError:
+        return JSONResponse(_error(None, -32700, "not JSON"), status_code=400)
+    if isinstance(message, list):  # a batch (older clients)
+        if not message or len(message) > 20:
+            return JSONResponse(
+                _error(None, -32600, "1 to 20 messages"), status_code=400
+            )
+        answers = [await run_in_threadpool(handle, db, caller, m) for m in message]
+        found = [a for a in answers if a is not None]
+        return JSONResponse(found) if found else Response(status_code=202)
+    answer = await run_in_threadpool(handle, db, caller, message)
+    if answer is None:
+        return Response(status_code=202)
+    return JSONResponse(answer)
+
+
+@router.get("/mcp")
+def mcp_stream() -> Response:
+    """No server-sent stream: everything is answered at once."""
+    return Response(status_code=405, headers={"Allow": "POST"})

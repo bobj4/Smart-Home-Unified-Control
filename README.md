@@ -46,6 +46,9 @@ through the backend's permission checks and device safety limits.
   the power goes out, comes back, or the battery runs low (docs/UPS.md)
 - **Weather stations**: Ecowitt, Ambient Weather and WeatherFlow Tempest on
   the home network, as sensor cards; leak sensors alert (docs/WEATHER.md)
+- **Home AI**: AI agents (MCP or REST) with API keys: per-key permissions,
+  networks and signed requests, and approval for risky actions
+  (docs/AI-AGENTS.md)
 - **Demo Devices** to try the app without hardware
 
 ## Features

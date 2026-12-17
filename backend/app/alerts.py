@@ -19,6 +19,8 @@ see app/device_alerts.py; camera labels are in Integrations > Frigate):
                 comes back (app/ups_home.refresh)
   leak          a weather station's leak sensor finds water
                 (app/weather_home.store)
+  ai            an AI agent asks to do something that needs approval
+                (app/ai_actions)
 
 Each person picks the kinds they want and how (My Account > Alerts):
 nothing is sent until they do, and once they have chosen, their bell (and
@@ -77,6 +79,7 @@ KINDS = {
     "input": "An input triggers (an alarm relay, say)",
     "ups": "The power goes out or comes back (the UPS), or its battery runs low",
     "leak": "A leak sensor finds water (Ecowitt, Ambient Weather)",
+    "ai": "An AI agent asks to do something that needs approval",
 }
 PUSH_KEY = "webpush"
 # Push services browsers use; nothing else is ever sent a notification.

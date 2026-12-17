@@ -440,13 +440,24 @@ def send_command(
 
 
 def apply_command(
-    db: Session, device: Device, body: DeviceCommand, audit: dict[str, Any]
+    db: Session,
+    device: Device,
+    body: DeviceCommand,
+    audit: dict[str, Any],
+    via: str | None = None,
 ) -> dict[str, Any]:
     """Validate, send to the real device, store and audit one command.
     Raises CommandRejected (nothing changed). Used for groups too. A light
-    that is flashing stops (app/flash.py) and keeps what it is told."""
+    that is flashing stops (app/flash.py) and keeps what it is told.
+    via: who sent it, when not the user (an AI agent's key)."""
     flash.release(device.id)
-    details = {"device_id": device.id, "command": body.command, "payload": body.payload}
+    details: dict[str, Any] = {
+        "device_id": device.id,
+        "command": body.command,
+        "payload": body.payload,
+    }
+    if via:
+        details["via"] = via
     try:
         state = _new_state(db, device, body)
         try:

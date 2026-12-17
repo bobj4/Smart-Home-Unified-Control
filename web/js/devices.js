@@ -33,6 +33,7 @@ class DevicesView {
     await loadLayout(this, homeId);
     this.limits = Object.fromEntries(limits.map((l) => [l.device_type, l]));
     this.integrationsOn = new Set(integrations.filter((i) => i.enabled).map((i) => i.id));
+    this.integrationsHome = homeId;
     for (const device of devices) {
       device.integrationOn = this.integrationsOn.has(device.integration);
       // A TV that does not answer is greyed out like an offline device; one

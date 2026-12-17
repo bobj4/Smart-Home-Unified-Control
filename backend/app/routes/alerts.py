@@ -33,6 +33,7 @@ Kind = Literal[
     "input",
     "ups",
     "leak",
+    "ai",
 ]
 
 
