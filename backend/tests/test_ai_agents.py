@@ -115,11 +115,22 @@ def test_keys_made_shown_once_and_kept_hashed(
         row.secret_hash == hashlib.sha256(token.split("_", 2)[2].encode()).hexdigest()
     )
     assert token not in json.dumps(admin.get(url(owner)).json())
-    # Only admins.
-    member = make_user(h, role="operator")
+    # Operators see the requests only; members nothing.
+    operator = make_user(h, role="operator")
     other = new_client()
-    assert login(other, member).status_code == 200
-    assert other.get(url(owner)).status_code == 403
+    assert login(other, operator).status_code == 200
+    seen = other.get(url(owner)).json()
+    assert seen["admin"] is False and "keys" not in seen and "settings" not in seen
+    assert (
+        other.post(
+            url(owner, "/keys"), json={"name": "x"}, headers=csrf(other)
+        ).status_code
+        == 403
+    )
+    member = make_user(h, role="member")
+    third = new_client()
+    assert login(third, member).status_code == 200
+    assert third.get(url(owner)).status_code == 403
     # Bad addresses and keys are refused.
     for bad in (
         {"networks": ["nowhere"]},
@@ -334,7 +345,7 @@ def test_control_rules_and_device_lists(admin, db, owner, csrf, agent, make_devi
         json={"command": "turn_on"},
         headers=bearer(token),
     )
-    assert r.status_code == 403 and "may not control tvs and speakers" in r.text
+    assert r.status_code == 403 and "may not turn on (tvs and speakers)" in r.text
     # A key for some devices sees only those.
     only = make_key(admin, owner, csrf, can_control=True, devices=[lamp])["token"]
     assert [
@@ -378,8 +389,10 @@ def test_approval_asked_approved_and_denied(
     assert (
         json.loads(db.get(Device, garage).state or "{}").get("door") != "open"
     )  # not yet
-    waiting = admin.get(url(owner)).json()["approvals"]
-    assert [a["status"] for a in waiting] == ["waiting_for_approval"]
+    waiting = admin.get(url(owner)).json()["requests"]["pending"]
+    assert [(a["status"], a["can_decide"]) for a in waiting] == [
+        ("waiting_for_approval", True)
+    ]
     r = admin.post(
         url(owner, f"/approvals/{asked['approval_id']}"),
         json={"approve": True},
@@ -519,6 +532,10 @@ def test_mcp(admin, db, owner, csrf, agent, make_device):
         "list_scenes",
         "run_scene",
         "set_away_mode",
+        "list_cameras",
+        "list_camera_events",
+        "get_event_snapshot",
+        "invite_guest",
         "check_approval",
     ]
     error, home = tool(c, token, "get_home")
@@ -566,7 +583,7 @@ def test_ui_ai_agents_tab(open_page, app, db, owner, make_device):
     features.set_integration(db, owner.home_id, "home_ai", True, None, None)
     page.reload()
     page.goto("/#/settings/ai")
-    tab = page.get_by_test_id("ai-agents")
+    tab = page.get_by_test_id("settings-ai")
     expect(tab.get_by_test_id("ai-mcp-url")).to_contain_text("/api/v1/ai/mcp")
     # Rules.
     tab.get_by_test_id("ai-rule-lights").select_option("approve")

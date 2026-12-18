@@ -138,12 +138,15 @@ class AlertBell {
     return el('p', { className: 'muted bell-empty', testid: 'alert-bell-empty', text: 'No notifications' });
   }
 
-  /** A notice that stays until it is dealt with (a thermostat's air filter
-   * due): no X or swipe; operators and admins press Changed Filter. */
+  /** A notice that stays until it is dealt with: a thermostat's air filter
+   * due (operators and admins press Changed Filter), an AI agent's request
+   * (Approve or Deny: it is only here for those who may decide it). No X
+   * or swipe. */
   standing(a) {
     return el('div', { className: 'bell-item sticky', testid: 'alert-bell-standing', 'data-alert-id': a.id }, [
       el('strong', { text: a.title }),
       el('p', { className: 'muted', text: a.body }),
+      a.kind === 'ai' ? this.aiButtons(a) : '',
       a.kind === 'filter' && this.app.can('operator') ? el('button', {
         type: 'button', className: 'secondary', testid: 'alert-bell-filter-changed', text: 'Changed Filter',
         onclick: () => this.app.run(async () => {
@@ -153,6 +156,22 @@ class AlertBell {
           this.fill(this.feed.items);
         }),
       }) : '',
+    ]);
+  }
+
+  /** An AI agent's request: decided here as in Settings › AI Agents. */
+  aiButtons(a) {
+    const decide = (approve) => this.app.run(async () => {
+      const out = await this.app.api.decideAi(this.home, a.approval_id, approve);
+      const said = aiDecision(out, approve) + (out.enrollment_code ? ` The guest's code: ${out.enrollment_code} (also on their card in Settings › Admin › Users).` : '');
+      if (out.status === 'failed') this.app.status.error(said);
+      else this.app.status.success(said);
+      await this.check(this.home);
+      this.fill(this.feed.items);
+    });
+    return el('div', { className: 'row' }, [
+      el('button', { type: 'button', testid: 'alert-bell-ai-approve', text: 'Approve', onclick: () => decide(true) }),
+      el('button', { type: 'button', className: 'secondary', testid: 'alert-bell-ai-deny', text: 'Deny', onclick: () => decide(false) }),
     ]);
   }
 

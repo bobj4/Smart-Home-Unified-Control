@@ -19,8 +19,11 @@ An AI agent sends an API key: "Authorization: Bearer shk_<prefix>_<secret>"
 4. At most the home's rate_per_minute requests a minute per key.
 
 What it may do: the key reads, or reads and controls; only its devices if
-it lists them. Each kind of action (CATEGORIES) is allowed, waits for an
-admin to approve it, or is never allowed: the home's rules.
+it lists them. Each kind of action (CATEGORIES) is allowed, waits for a
+person to approve it, or is never allowed: the home's rules. A device
+command can have a rule of its own (Permissions: lights on and off allowed,
+their brightness asked first). Camera events and snapshots (Frigate; never
+clips) are seen or not; a guest invite is always asked first, or never.
 """
 
 import base64
@@ -68,9 +71,14 @@ CATEGORIES: dict[str, tuple[str, tuple[str, ...], str]] = {
     "garage": ("Garage doors", ("garage_door",), "approve"),
     "scenes": ("Running scenes", (), "approve"),
     "away_mode": ("Away Mode", (), "approve"),
+    "cameras": ("Camera events and snapshots", (), "never"),
+    "guests": ("Inviting guests", (), "never"),
 }
 RULES = ("allow", "approve", "never")
-HIDDEN_TYPES = ("camera",)  # never shown to agents
+# Kinds that cannot take every rule: seeing is allowed or not; an invite
+# always waits for an admin.
+CATEGORY_RULES = {"cameras": ("allow", "never"), "guests": ("approve", "never")}
+HIDDEN_TYPES = ("camera",)  # camera devices: never shown (events: "cameras")
 
 _lock = threading.Lock()
 _nonces: dict[str, float] = {}
@@ -94,6 +102,19 @@ class Caller:
     @property
     def rules(self) -> dict[str, str]:
         return rules_of(self.settings)
+
+    def rule_for(self, device_type: str, command: str | None = None) -> str:
+        """allow, approve or never: the command's own rule, else its kind's;
+        "read only" for a key that only reads or a device type with no
+        commands."""
+        category = category_of(device_type)
+        if not self.key.can_control or category is None:
+            return "read only"
+        if command is not None:
+            own = command_rules_of(self.settings).get(f"{device_type}.{command}")
+            if own is not None:
+                return own
+        return self.rules[category]
 
 
 def category_of(device_type: str) -> str | None:
@@ -300,6 +321,7 @@ def settings_for(db: Session, home_id: str) -> AiSettings:
         row = AiSettings(
             home_id=home_id,
             rules=json.dumps({c: v[2] for c, v in CATEGORIES.items()}),
+            command_rules="{}",
             approval_minutes=2,
             rate_per_minute=60,
             mcp=True,
@@ -310,20 +332,48 @@ def settings_for(db: Session, home_id: str) -> AiSettings:
     return row
 
 
-def rules_of(row: AiSettings) -> dict[str, str]:
+def _loaded(text: str | None, empty: Any) -> Any:
     try:
-        saved = json.loads(row.rules or "{}")
+        found = json.loads(text) if text else empty
     except ValueError:
-        saved = {}
+        return empty
+    return found if isinstance(found, type(empty)) else empty
+
+
+def rules_of(row: AiSettings) -> dict[str, str]:
+    saved = _loaded(row.rules, {})
     return {
-        category: saved.get(category) if saved.get(category) in RULES else default
+        category: saved[category]
+        if saved.get(category) in CATEGORY_RULES.get(category, RULES)
+        else default
         for category, (_, _, default) in CATEGORIES.items()
     }
+
+
+def command_rules_of(row: AiSettings) -> dict[str, str]:
+    """ "type.command" -> its own rule (those not listed follow their kind)."""
+    from app.ai_commands import COMMANDS
+
+    saved = _loaded(row.command_rules, {})
+    return {
+        name: rule
+        for name, rule in saved.items()
+        if rule in RULES
+        and name.partition(".")[2] in COMMANDS.get(name.partition(".")[0], {})
+    }
+
+
+def cameras_of(row: AiSettings) -> list[str] | None:
+    """The Frigate cameras agents may see; None for all."""
+    found = _loaded(row.cameras, [])
+    return None if row.cameras is None else [str(c) for c in found]
 
 
 def settings_out(row: AiSettings) -> dict[str, Any]:
     return {
         "rules": rules_of(row),
+        "command_rules": command_rules_of(row),
+        "cameras": cameras_of(row),
         "approval_minutes": row.approval_minutes,
         "rate_per_minute": row.rate_per_minute,
         "mcp": bool(row.mcp),
@@ -332,13 +382,27 @@ def settings_out(row: AiSettings) -> dict[str, Any]:
 
 
 def save_settings(db: Session, home_id: str, changes: dict[str, Any]) -> AiSettings:
+    from app.ai_commands import COMMANDS
+
     row = settings_for(db, home_id)
     if "rules" in changes:
         rules = {**rules_of(row), **(changes["rules"] or {})}
         unknown = set(rules) - set(CATEGORIES)
-        if unknown or any(v not in RULES for v in rules.values()):
+        if unknown or any(
+            v not in CATEGORY_RULES.get(k, RULES) for k, v in rules.items()
+        ):
             raise AiError(422, "rules: allow, approve or never, for the listed kinds")
         row.rules = json.dumps(rules)
+    if "command_rules" in changes:
+        wanted = changes["command_rules"] or {}
+        for name, rule in wanted.items():
+            kind, _, command = name.partition(".")
+            if command not in COMMANDS.get(kind, {}) or rule not in RULES:
+                raise AiError(422, f"command_rules: no rule {rule} for {name}")
+        row.command_rules = json.dumps(dict(sorted(wanted.items())))
+    if "cameras" in changes:
+        cameras = changes["cameras"]
+        row.cameras = None if cameras is None else json.dumps(sorted(set(cameras)))
     for key in ("approval_minutes", "rate_per_minute", "mcp", "rest"):
         if key in changes:
             setattr(row, key, changes[key])

@@ -227,10 +227,12 @@ devices):
   finds water" in My Account › Alerts). See docs/WEATHER.md.
 - **Home AI (agents)** (admins): AI agents (Claude, ChatGPT, scripts) use
   the home with an API key. Its settings are on their own page, **Settings
-  › AI Agents**, shown while the integration is on: what agents may do
-  (allowed, ask a person first, never), keys (read or control, which
-  devices, where from, expiry, signed requests), requests waiting for
-  approval, and recent activity. See docs/AI-AGENTS.md.
+  › AI Agents**, shown while the integration is on: Requests waiting for
+  approval and their history (operators and admins; also in the bell),
+  then, for admins, what agents may do (allowed, ask a person first,
+  never), Permissions for single commands and cameras, keys (read or
+  control, which devices, where from, expiry, signed requests), and recent
+  activity. See docs/AI-AGENTS.md.
 - **Frigate cameras**: the Frigate server's address and login, and which
   detections send a camera alert.
 - **Demo Devices**: simulated devices for trying the app.

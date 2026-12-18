@@ -61,6 +61,8 @@ class SmartHomeApp {
       } else if (view === 'settings' && this.settings.liveDue()) {
         this.settings.shown = null; // redraw the page, unless someone is in the middle of something
         await this.settings.load(sub, { live: true });
+      } else if (view === 'settings' && this.settings.ticks % 3 === 0) {
+        await this.settings.refreshMenu(sub); // the menu, at least
       } else if (view === 'cameras' && this.cameras.grid && this.cameras.player.hidden) {
         await this.cameras.fillEvents();
       }

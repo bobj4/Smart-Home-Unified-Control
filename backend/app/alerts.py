@@ -20,7 +20,8 @@ see app/device_alerts.py; camera labels are in Integrations > Frigate):
   leak          a weather station's leak sensor finds water
                 (app/weather_home.store)
   ai            an AI agent asks to do something that needs approval
-                (app/ai_actions)
+                (app/ai_requests; in the bell while it waits, with
+                Approve and Deny for those who may decide it)
 
 Each person picks the kinds they want and how (My Account > Alerts):
 nothing is sent until they do, and once they have chosen, their bell (and
@@ -277,6 +278,11 @@ def feed(db: Session, user_id: str, home_id: str, limit: int = 30) -> dict[str, 
     standing = filter_reminders.notices(db, home_id)
     if kinds is not None and "filter" not in kinds:
         standing = []
+    # AI agents' requests this person may decide, while they wait.
+    if kinds is None or "ai" in kinds:
+        from app import ai_requests
+
+        standing += ai_requests.notices(db, user_id, home_id)
     return {
         "unseen": int(db.scalar(unseen) or 0) + len(standing),
         "items": standing

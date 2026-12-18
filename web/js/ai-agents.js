@@ -1,14 +1,17 @@
 /**
- * Settings > AI Agents (admins; in the menu while the Home AI integration
- * is on; backend/app/routes/ai_admin.py): how to connect an agent, what
- * agents may do in this home, their API keys, requests waiting for a
- * person's approval, and what agents did lately.
+ * Settings > AI Agents (in the menu while the Home AI integration is on;
+ * backend/app/routes/ai_admin.py): first the agents' Requests (operators
+ * and admins: ai-requests.js); then, for admins, how to connect an agent,
+ * what agents may do (each kind of action), Permissions (each command, the
+ * cameras: ai-permissions.js), their keys (ai-keys.js) and what agents did
+ * lately.
  */
 
 const AI_RULE_LABELS = { allow: 'Allowed', approve: 'Ask a person first', never: 'Never' };
 const AI_EVENT_LABELS = {
   ai_action: 'Did', ai_denied: 'Refused', ai_approval_asked: 'Asked', ai_approval_decided: 'Decided',
   ai_key_created: 'Key made', ai_key_changed: 'Key changed', ai_key_deleted: 'Key deleted', ai_settings_changed: 'Rules changed',
+  ai_approval_expired: 'Expired',
 };
 
 function aiWhen(iso) {
@@ -20,34 +23,36 @@ class AiAgentsSection {
     this.app = app;
   }
 
+  /** Its parts go straight into the page, so each folds (Requests first). */
   async render(panel) {
-    this.box = el('div', { testid: 'ai-agents' });
-    panel.append(this.box);
-    await this.load();
-  }
-
-  async load() {
+    this.panel = panel;
     this.info = await this.app.api.getAi(this.app.home.id);
     this.draw();
   }
 
-  /** Runs a change; its answer (or a reload) redraws the page. */
+  /** After a change: the whole page again (folded parts stay folded). */
+  async load() {
+    this.app.settings.shown = null;
+    await this.app.settings.load('ai');
+  }
+
+  /** Runs a change, then shows the page as it now is. */
   act(call, message) {
     return this.app.run(async () => {
-      const answer = await call();
+      await call();
       this.app.status.success(message);
-      if (answer && answer.settings) {
-        this.info = answer;
-        this.draw();
-      } else {
-        await this.load();
-      }
+      await this.load();
     });
   }
 
   draw() {
-    const parts = [this.setup(), this.rules(), this.keys(), this.approvals(), this.activity()];
-    this.box.replaceChildren(...parts);
+    const requests = new AiRequestsPanel(this).render(); // ai-requests.js
+    if (!this.info.admin) {
+      this.panel.append(requests);
+      return;
+    }
+    const permissions = new AiPermissionsPanel(this).render(); // ai-permissions.js
+    this.panel.append(requests, this.setup(), this.rules(), permissions, this.keys(), this.activity());
   }
 
   // ---------------------------------------------------------- connecting
@@ -68,7 +73,7 @@ class AiAgentsSection {
       code('ai-example-json', JSON.stringify({ mcpServers: { 'smart-home': { type: 'http', url: mcp, headers: { Authorization: 'Bearer YOUR_KEY' } } } }, null, 2)),
       el('p', { text: 'REST:' }),
       code('ai-example-curl', `curl -H "Authorization: Bearer YOUR_KEY" ${rest}/home`),
-      el('p', { className: 'muted', text: 'Apps that run in the cloud (claude.ai, ChatGPT) reach this server only if it is on the internet, with a key set to "Anywhere". Keys that sign their requests need the agent to sign each one: see docs/AI-AGENTS.md. To be told when an agent asks for approval, pick "An AI agent asks..." in My Account › Alerts.' }),
+      el('p', { className: 'muted', text: 'Apps that run in the cloud (claude.ai, ChatGPT) reach this server only if it is on the internet, with a key set to "Anywhere". Keys that sign their requests need the agent to sign each one: see docs/AI-AGENTS.md. Requests waiting show in the bell of those who may decide them; to be notified on your phone or by email too, pick "An AI agent asks..." in My Account › Alerts.' }),
     ]);
   }
 
@@ -78,7 +83,7 @@ class AiAgentsSection {
     const s = this.info.settings;
     const choices = this.info.categories.map((c) => {
       const select = el('select', { testid: `ai-rule-${c.id}`, 'aria-label': c.label },
-        Object.entries(AI_RULE_LABELS).map(([value, text]) => el('option', { value, text, selected: s.rules[c.id] === value })));
+        c.rules.map((value) => el('option', { value, text: AI_RULE_LABELS[value], selected: s.rules[c.id] === value })));
       return [c.id, field(c.label, select), select];
     });
     const minutes = el('input', { type: 'number', min: '1', max: '60', testid: 'ai-approval-minutes', value: String(s.approval_minutes) });
@@ -107,7 +112,7 @@ class AiAgentsSection {
     });
     return el('div', { className: 'subpanel', testid: 'ai-rules' }, [
       el('h3', { text: 'What agents may do' }),
-      el('p', { className: 'muted', text: 'For keys that may control. "Ask a person first": the agent\'s request waits until an admin approves it here (or it expires). A scene asks first, or is never allowed, if it changes something that would. Agents never see cameras.' }),
+      el('p', { className: 'muted', text: 'For keys that may control. "Ask a person first": the agent\'s request waits under Requests (and in the bell) until an operator or admin approves it, or it expires. A scene asks first, or is never allowed, if it changes something that would. Single commands can have rules of their own under Permissions. Camera events and snapshots (never video) only if allowed here; an agent\'s guest invite always waits for an admin.' }),
       form,
     ]);
   }
@@ -119,27 +124,6 @@ class AiAgentsSection {
   }
 
   // ---------------------------------------------------------- approvals
-
-  approvals() {
-    const waiting = this.info.approvals.filter((a) => a.status === 'waiting_for_approval');
-    const decided = this.info.approvals.filter((a) => a.status !== 'waiting_for_approval').slice(0, 10);
-    const decide = (a, approve) => this.act(
-      () => this.app.api.decideAi(this.app.home.id, a.id, approve),
-      approve ? `Approved: ${a.summary}.` : `Denied: ${a.summary}.`,
-    );
-    return el('div', { className: 'subpanel', testid: 'ai-approvals' }, [
-      el('h3', { text: 'Waiting for approval' }),
-      waiting.length
-        ? el('ul', { className: 'plain-list' }, waiting.map((a) => el('li', { className: 'row', testid: 'ai-approval' }, [
-          el('span', { text: `${a.key} asks to ${a.summary}` }),
-          el('span', { className: 'muted', text: `until ${aiWhen(a.expires_at)}` }),
-          el('button', { type: 'button', testid: 'ai-approve', text: 'Approve', onclick: () => decide(a, true) }),
-          el('button', { type: 'button', className: 'secondary', testid: 'ai-deny', text: 'Deny', onclick: () => decide(a, false) }),
-        ])))
-        : el('p', { className: 'muted', testid: 'ai-none-waiting', text: 'Nothing is waiting.' }),
-      decided.length ? el('ul', { className: 'plain-list muted', testid: 'ai-decided' }, decided.map((a) => el('li', { text: `${aiWhen(a.asked_at)} · ${a.key}: ${a.summary} · ${a.status}` }))) : '',
-    ]);
-  }
 
   activity() {
     const rows = this.info.activity.map((e) => {

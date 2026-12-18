@@ -1,8 +1,11 @@
-"""Settings > AI Agents (admins; shown while the Home AI integration is on):
-what agents may do in this home, their API keys, the requests waiting for
-approval, and what agents did lately (app/ai_access.py, app/ai_actions.py)."""
+"""Settings > AI Agents (shown while the Home AI integration is on): the
+requests waiting for approval and those decided (operators and admins:
+app/ai_requests.py), then, for admins, what agents may do in this home
+(each kind of action, each command, the cameras), their API keys, and what
+agents did lately (app/ai_access.py, app/ai_actions.py)."""
 
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -11,14 +14,15 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import ai_access, ai_actions
-from app.ai_access import CATEGORIES, HIDDEN_TYPES, AiError
+from app import ai_access, ai_requests
+from app.ai_access import CATEGORIES, CATEGORY_RULES, HIDDEN_TYPES, RULES, AiError
+from app.ai_commands import COMMANDS
 from app.audit import record_event
 from app.authorization import require_role
 from app.db_config import get_db
 from app.dependencies import client_ip, current_user, require_csrf
 from app.features import integration_enabled
-from app.models import AiApproval, AiKey, AuditEvent, Device, Role, User, utcnow
+from app.models import AiKey, AuditEvent, Device, Role, User, utcnow
 
 router = APIRouter(prefix="/api/v1/homes/{home_id}/ai", tags=["ai"])
 Rule = Literal["allow", "approve", "never"]
@@ -27,6 +31,7 @@ ACTIVITY = (
     "ai_denied",
     "ai_approval_asked",
     "ai_approval_decided",
+    "ai_approval_expired",
     "ai_key_created",
     "ai_key_changed",
     "ai_key_deleted",
@@ -37,6 +42,9 @@ ACTIVITY = (
 class SettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     rules: dict[str, Rule] | None = None
+    command_rules: dict[str, Rule] | None = Field(default=None, max_length=100)
+    cameras: list[str] | None = Field(default=None, max_length=100)
+    all_cameras: StrictBool | None = None
     approval_minutes: int | None = Field(default=None, ge=1, le=60)
     rate_per_minute: int | None = Field(default=None, ge=1, le=600)
     mcp: StrictBool | None = None
@@ -133,6 +141,25 @@ def _key(db: Session, home_id: str, key_id: str) -> AiKey:
     return key
 
 
+_cameras_seen: dict[str, tuple[float, list[str]]] = {}
+CAMERAS_SECONDS = 120  # asked of Frigate at most this often (the page refreshes)
+
+
+def _frigate_cameras(db: Session, home_id: str) -> list[str]:
+    """The cameras to choose from in Permissions (none without Frigate)."""
+    from app.frigate_home import FrigateUnavailable, call, client_for_home
+
+    when, found = _cameras_seen.get(home_id, (0.0, []))
+    if time.monotonic() - when < CAMERAS_SECONDS:
+        return found
+    try:
+        found = call(client_for_home(db, home_id).cameras)
+    except FrigateUnavailable:
+        found = []
+    _cameras_seen[home_id] = (time.monotonic(), found)
+    return found
+
+
 def overview(db: Session, home_id: str) -> dict[str, Any]:
     keys = db.scalars(
         select(AiKey).where(AiKey.home_id == home_id).order_by(AiKey.created_at)
@@ -150,14 +177,17 @@ def overview(db: Session, home_id: str) -> dict[str, Any]:
         "enabled": integration_enabled(db, home_id, ai_access.INTEGRATION),
         "settings": ai_access.settings_out(ai_access.settings_for(db, home_id)),
         "categories": [
-            {"id": c, "label": label, "types": list(types)}
+            {
+                "id": c,
+                "label": label,
+                "types": list(types),
+                "rules": list(CATEGORY_RULES.get(c, RULES)),
+            }
             for c, (label, types, _) in CATEGORIES.items()
         ],
         "keys": [key_out(k) for k in keys],
-        "approvals": [
-            {**ai_actions.approval_out(a), "id": a.id}
-            for a in ai_actions.pending(db, home_id)
-        ],
+        "commands": COMMANDS,
+        "frigate_cameras": _frigate_cameras(db, home_id),
         "activity": [
             {
                 "at": _aware(e.created_at),
@@ -182,8 +212,13 @@ def overview(db: Session, home_id: str) -> dict[str, Any]:
 def get_overview(
     home_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)
 ) -> dict[str, Any]:
-    _admin(db, user, home_id, change=False)
-    return overview(db, home_id)
+    require_role(db, user.id, home_id, Role.OPERATOR)
+    requests = ai_requests.listing(db, home_id, user.id)
+    if ai_requests.role_in(db, user.id, home_id) != Role.ADMIN.value:
+        db.commit()
+        enabled = integration_enabled(db, home_id, ai_access.INTEGRATION)
+        return {"admin": False, "enabled": enabled, "requests": requests}
+    return {**overview(db, home_id), "admin": True, "requests": requests}
 
 
 @router.put("/settings", dependencies=[Depends(require_csrf)])
@@ -196,6 +231,8 @@ def change_settings(
 ) -> dict[str, Any]:
     _admin(db, user, home_id)
     changes = body.model_dump(exclude_none=True)
+    if changes.pop("all_cameras", False):
+        changes["cameras"] = None
     try:
         ai_access.save_settings(db, home_id, changes)
     except AiError as error:
@@ -302,14 +339,19 @@ def decide(
     home_id: str,
     approval_id: str,
     body: DecisionIn,
+    request: Request,
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _admin(db, user, home_id)
+    """Operators and admins (admins only for Away Mode and guest invites):
+    from here or the bell. An invite's code is in this answer only."""
+    require_role(db, user.id, home_id, Role.OPERATOR)
+    if not integration_enabled(db, home_id, ai_access.INTEGRATION):
+        raise HTTPException(409, "turn the Home AI integration on first")
     try:
-        row: AiApproval = ai_actions.decide(
-            db, home_id, approval_id, body.approve, user.id
+        row, extra = ai_requests.decide(
+            db, home_id, approval_id, body.approve, user, request
         )
     except AiError as error:
         raise HTTPException(error.status_code, error.reason) from None
-    return {**ai_actions.approval_out(row), "id": row.id}
+    return {**ai_requests.approval_out(row), "id": row.id, **extra}
