@@ -9,7 +9,7 @@ const SETTINGS_SECTIONS = [
   { id: 'admin', label: 'Admin', intro: 'Users, home name, login rules, schedules, email server and HTTPS.', role: 'admin' },
   { id: 'devices', label: 'Devices', intro: 'Rename devices, choose their room, and what each alerts about (its bell).', role: 'operator' },
   { id: 'integrations', label: 'Integrations', intro: 'Device brands this home uses. A brand that is off accepts no commands and no new devices.', role: 'operator' },
-  { id: 'ai', label: 'AI Agents', intro: 'What AI agents may see and do in this home, their keys, and their requests waiting for approval.', role: 'admin', integration: 'home_ai' },
+  { id: 'ai', label: 'AI Agents', intro: 'AI agents\' requests waiting for approval and those decided; for admins, what agents may see and do in this home, and their keys.', role: 'operator', integration: 'home_ai' },
   { id: 'safety', label: 'Safety Settings', intro: 'Thermostats and water heaters only accept targets inside these limits (new devices start at the default target), and who may change thermostat installer settings.', role: 'operator' },
   { id: 'activity', label: 'Activity Log', intro: 'Logins, setting changes and device commands, newest first.', role: 'admin' },
 ];
@@ -41,12 +41,14 @@ class SettingsView {
     return SETTINGS_SECTIONS.filter((s) => (!s.role || this.app.can(s.role)) && (!s.integration || on.has(s.integration)));
   }
 
-  /** The integrations that are on (some categories follow one): the devices
-   * page's list, or asked for when it has not loaded this home yet. */
-  async loadIntegrationsOn() {
+  /** The integrations that are on (some categories follow one, as AI
+   * Agents follows Home AI): the devices page's list, or asked for when it
+   * has not loaded this home yet, and on each live refresh (so the menu
+   * follows a change made on another screen). */
+  async loadIntegrationsOn(fresh = false) {
     const devices = this.app.devices;
     const homeId = this.app.home.id;
-    if (!devices.integrationsOn || devices.integrationsHome !== homeId) {
+    if (fresh || !devices.integrationsOn || devices.integrationsHome !== homeId) {
       try {
         const rows = await this.app.api.getIntegrations(homeId);
         devices.integrationsOn = new Set(rows.filter((r) => r.enabled).map((r) => r.id));
@@ -58,18 +60,8 @@ class SettingsView {
     this.integrationsOn = devices.integrationsOn;
   }
 
-  /** `live`: the background refresh, which never replaces what someone is
-   * typing into, and swaps the page in only once it is built. */
-  async load(sectionId, { live = false } = {}) {
-    await this.loadIntegrationsOn();
-    const sections = this.visibleSections();
-    const current = sections.find((s) => s.id === sectionId) || sections[0];
-    // "#/settings" and "#/settings/account" show the same page: draw it once,
-    // so a second draw never replaces a form someone is typing into.
-    const key = `${this.app.home.id}/${current.id}`;
-    if (this.shown === key) return;
-    this.shown = key;
-    const menu = el('nav', { className: 'settings-menu', testid: 'settings-menu', 'aria-label': 'Settings' },
+  menuFor(sections, current) {
+    return el('nav', { className: 'settings-menu', testid: 'settings-menu', 'aria-label': 'Settings' },
       sections.map((s) => el('a', {
         href: `#/settings/${s.id}`,
         className: `settings-link${s.id === current.id ? ' active' : ''}`,
@@ -77,6 +69,49 @@ class SettingsView {
         'aria-current': s.id === current.id ? 'page' : undefined,
         text: s.label,
       })));
+  }
+
+  /** The background refresh while the page itself cannot be redrawn (a
+   * form being filled, a code shown once): the menu still follows the
+   * integrations (AI Agents comes and goes with Home AI). If the page open
+   * is the one that went, it is left for the first one. */
+  async refreshMenu(sectionId) {
+    const before = this.visibleSections().map((s) => s.id).join();
+    const ask = this.loadAsk;
+    await this.loadIntegrationsOn(true);
+    if (ask !== this.loadAsk || this.app.currentRoute()[0] !== 'settings') return; // a page was opened meanwhile
+    const sections = this.visibleSections();
+    if (sections.map((s) => s.id).join() === before) return;
+    const current = sections.find((s) => s.id === (sectionId || 'account'));
+    if (!current) {
+      this.shown = null;
+      await this.load(sectionId);
+      return;
+    }
+    const shownMenu = this.root.querySelector('.settings-menu');
+    if (shownMenu) shownMenu.replaceWith(this.menuFor(sections, current));
+  }
+
+  /** `live`: the background refresh, which never replaces what someone is
+   * typing into, and swaps the page in only once it is built. */
+  async load(sectionId, { live = false } = {}) {
+    // A newer load (a click while this one waited for the integrations)
+    // wins: this one stops rather than draw the page it was asked for.
+    const ask = (this.loadAsk || 0) + 1;
+    this.loadAsk = ask;
+    await this.loadIntegrationsOn(live);
+    if (ask !== this.loadAsk) return;
+    const sections = this.visibleSections();
+    const current = sections.find((s) => s.id === sectionId) || sections[0];
+    if (sectionId && current.id !== sectionId && window.location.hash.startsWith('#/settings/')) {
+      window.history.replaceState(null, '', `#/settings/${current.id}`); // its page went (Home AI removed)
+    }
+    // "#/settings" and "#/settings/account" show the same page: draw it once,
+    // so a second draw never replaces a form someone is typing into.
+    const key = `${this.app.home.id}/${current.id}`;
+    if (this.shown === key) return;
+    this.shown = key;
+    const menu = this.menuFor(sections, current);
     const panel = section(`settings-${current.id}`, current.label, current.intro);
     // Live refresh redraws the page only while nothing typed is unsaved
     // (app.run clears this when an action has finished).
@@ -98,6 +133,9 @@ class SettingsView {
           this.panel = before;
           this.formsAtDraw = before.querySelectorAll('form').length;
         }
+        // The page stays, but the menu follows the integrations (AI Agents).
+        const shownMenu = this.root.querySelector('.settings-menu');
+        if (token === this.drawToken && shownMenu && shownMenu.textContent !== menu.textContent) shownMenu.replaceWith(menu);
         if (token === this.drawToken) this.shown = key; // still showing this page
         return;
       }

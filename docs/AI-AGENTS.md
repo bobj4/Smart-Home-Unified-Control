@@ -8,17 +8,26 @@ home's rules allow, and everything they do is logged.
 ## Turn it on
 
 Settings › Integrations › **Add integration** › Home AI (agents). An
-**AI Agents** page then appears in Settings (admins only). It has:
+**AI Agents** page then appears in Settings, for operators and admins (it
+comes and goes with the integration, on every open screen, without
+reloading). Each part folds:
 
-- **Connect an agent**: this server's MCP and REST addresses, with
-  examples for Claude Code, other MCP apps and curl.
+- **Requests** (first): what agents asked for that waits for a person,
+  with Approve and Deny, then the history (who decided, and how it went).
+  Operators see only this part.
+- **Connect an agent** (admins, as the rest): this server's MCP and REST
+  addresses, with examples for Claude Code, other MCP apps and curl.
 - **What agents may do**: for each kind of action (lights and plugs,
   thermostats, TVs and speakers, water heaters, garage doors, running
-  scenes, Away Mode): **Allowed**, **Ask a person first** or **Never**; how
-  long a request waits for approval; requests a minute per key; MCP and
-  REST each on or off. Agents never see cameras.
+  scenes, Away Mode): **Allowed**, **Ask a person first** or **Never**;
+  camera events and snapshots: allowed or never (default never); inviting
+  guests: ask a person first or never (default never). Also how long a
+  request waits for approval, requests a minute per key, MCP and REST each
+  on or off.
+- **Permissions**: a rule for single commands over their kind's rule (for
+  example lights on and off allowed, brightness and color asked first),
+  and which cameras' events agents may see.
 - **Keys**: make, change and delete keys.
-- **Waiting for approval**: Approve or Deny what agents asked for.
 - **Recent activity**: what agents did, what was refused, and why.
 
 ## Keys
@@ -42,13 +51,37 @@ that tries 20 wrong keys in 5 minutes is refused for a while.
 ## Ask a person first
 
 When an agent asks for something set to "Ask a person first", nothing
-happens yet: it gets `waiting_for_approval` and an `approval_id`, and the
-home's admins are told (pick **An AI agent asks to do something that needs
-approval** in My Account › Alerts for a notification). An admin approves or
-denies it on the AI Agents page; approving runs it. The agent checks with
-`check_approval` (MCP) or `GET /api/v1/ai/approvals/{id}` (REST). Requests
-not decided in time expire. A scene asks first (or is refused) if any
-device it changes would.
+happens yet: it gets `waiting_for_approval` and an `approval_id`. The
+request shows in the bell (with Approve and Deny) and under Requests for
+everyone who may decide it: operators and admins for devices and scenes,
+admins only for Away Mode and guest invites. To be notified by phone or
+email too, pick **An AI agent asks to do something that needs approval** in
+My Account › Alerts. Approving runs it; the agent checks with
+`check_approval` (MCP) or `GET /api/v1/ai/approvals/{id}` (REST).
+
+- Approving checks everything again first: the key still exists and has
+  not expired, Home AI is on, the rules and the key still allow it, the
+  device or scene is still there. If not, the request fails and nothing
+  happens. Safety limits apply as for anyone.
+- Only one person can decide a request: a second Approve is refused.
+- What a person is asked is written by the server from the checked command
+  (an announcement's words are shown quoted).
+- A key can have at most 10 requests waiting. Requests not decided in time
+  expire.
+- A scene asks first (or is refused) if any command it sends would.
+
+## Camera events
+
+If "Camera events and snapshots" is allowed (and the home has Frigate),
+agents can list the cameras chosen under Permissions, their recent events,
+and an event's snapshot image. Never clips or video.
+
+## Guest invites
+
+If "Inviting guests" is set to ask first, an agent can ask to invite
+someone by email (only ever as a guest). An admin approves it; the one-time
+code goes to that admin (on screen, on the guest's card in Settings › Admin
+› Users, and by the invite email), never to the agent.
 
 ## Connecting
 
@@ -69,8 +102,10 @@ Other MCP apps (their settings file):
 ```
 
 The tools: `get_home`, `list_devices`, `get_device`, `control_device`,
-`list_scenes`, `run_scene`, `set_away_mode`, `check_approval`. Each device
-lists the commands it takes and whether the agent may use them.
+`list_scenes`, `run_scene`, `set_away_mode`, `list_cameras`,
+`list_camera_events`, `get_event_snapshot`, `invite_guest`,
+`check_approval`. Each device lists the commands it takes and, for each,
+whether the agent may use it now or a person must approve it first.
 
 REST (`Authorization: Bearer <key>` or `X-API-Key: <key>`):
 
@@ -84,6 +119,10 @@ REST (`Authorization: Bearer <key>` or `X-API-Key: <key>`):
 | POST | `/api/v1/ai/scenes/{id}/run` | |
 | PUT | `/api/v1/ai/away` | `{"on": true}` |
 | GET | `/api/v1/ai/approvals/{id}` | how a request that waited went |
+| GET | `/api/v1/ai/cameras` | cameras whose events it may see |
+| GET | `/api/v1/ai/camera-events?camera=&limit=` | recent events |
+| GET | `/api/v1/ai/camera-events/{id}/snapshot` | an event's snapshot (image) |
+| POST | `/api/v1/ai/invites` | `{"email": "...", "name": "..."}`: asks to invite a guest |
 
 Apps that run in the cloud (claude.ai, ChatGPT connectors) can only reach
 this server if it is on the internet; their key must then allow

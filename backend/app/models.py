@@ -1047,9 +1047,11 @@ class AiKey(Base):
 
 class AiSettings(Base):
     """A home's rules for AI agents: for each kind of action (rules: JSON,
-    "allow", "approve" or "never"), how long a request waits for someone to
-    approve it, how many requests a key may make a minute, and which ways in
-    are open (MCP, REST)."""
+    "allow", "approve" or "never") and, where set, each device command
+    (command_rules: JSON, "light.set_brightness": "approve"), which Frigate
+    cameras they may see (cameras: JSON list, None for all), how long a
+    request waits for someone to approve it, how many requests a key may
+    make a minute, and which ways in are open (MCP, REST)."""
 
     __tablename__ = "ai_settings"
 
@@ -1057,6 +1059,8 @@ class AiSettings(Base):
         String(36), ForeignKey("homes.id", ondelete="CASCADE"), primary_key=True
     )
     rules: Mapped[str] = mapped_column(Text, default="{}")
+    command_rules: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
+    cameras: Mapped[str | None] = mapped_column(Text)
     approval_minutes: Mapped[int] = mapped_column(
         Integer, default=2, server_default="2"
     )
@@ -1068,9 +1072,10 @@ class AiSettings(Base):
 
 
 class AiApproval(Base):
-    """An AI agent's request that waits for a person (an admin) to approve
-    it: a device command, a scene, Away Mode. status: pending, done, failed,
-    denied or expired; result: what running it gave (JSON)."""
+    """An AI agent's request that waits for a person to approve it: a device
+    command, a scene, Away Mode, a guest invite. status: pending, approved
+    (being carried out), done, failed, denied or expired; result: what
+    running it gave, or why it failed (JSON; never an invite's code)."""
 
     __tablename__ = "ai_approvals"
 
@@ -1082,7 +1087,7 @@ class AiApproval(Base):
         String(36), ForeignKey("ai_keys.id", ondelete="SET NULL")
     )
     key_name: Mapped[str] = mapped_column(String(60))
-    kind: Mapped[str] = mapped_column(String(10))  # device, scene, away
+    kind: Mapped[str] = mapped_column(String(10))  # device, scene, away, invite
     target_id: Mapped[str | None] = mapped_column(String(36))
     command: Mapped[str] = mapped_column(String(50))
     payload: Mapped[str] = mapped_column(Text, default="{}")

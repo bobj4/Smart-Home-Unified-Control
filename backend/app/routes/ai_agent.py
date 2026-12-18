@@ -5,22 +5,24 @@ API key, not a login (app/ai_access.py checks every request):
   /api/v1/ai/mcp takes JSON-RPC (initialize, tools/list, tools/call, ping)
   and answers JSON. Its tools do what the REST routes do.
 - REST: /api/v1/ai/home, /devices, /devices/{id}, /devices/{id}/command,
-  /scenes, /scenes/{id}/run, /away, /approvals/{id}.
+  /scenes, /scenes/{id}/run, /away, /approvals/{id}, /cameras,
+  /camera-events, /camera-events/{id}/snapshot (never clips), /invites.
 
 No cookies are read here, so a browser cannot be made to call these with a
 person's login (and requests with an Origin from elsewhere are refused).
 """
 
+import base64
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app import ai_access, ai_actions
+from app import ai_access, ai_actions, ai_cameras, ai_requests
 from app.ai_access import AiError, Caller
 from app.db_config import get_db
 from app.dependencies import client_ip
@@ -98,6 +100,17 @@ class AwayIn(BaseModel):
     on: StrictBool
 
 
+class InviteIn(BaseModel):
+    """Only ever a guest: there is no role to send."""
+
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=255)
+    name: str | None = Field(default=None, max_length=100)
+
+
+EVENT_ID = Path(pattern=r"^[A-Za-z0-9._-]{1,80}$")
+
+
 @router.get("/home")
 def home(caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)) -> Any:
     return _do(ai_actions.overview, db, caller)
@@ -155,7 +168,41 @@ def check_approval(
     caller: Caller = Depends(rest_caller),
     db: Session = Depends(get_db),
 ) -> Any:
-    return _do(ai_actions.approval, db, caller, approval_id)
+    return _do(ai_requests.for_agent, db, caller, approval_id)
+
+
+@router.post("/invites", status_code=202)
+def invite_guest(
+    body: InviteIn, caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)
+) -> Any:
+    return _do(ai_requests.invite, db, caller, body.email, body.name)
+
+
+@router.get("/cameras")
+def cameras(
+    caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)
+) -> Any:
+    return _do(ai_cameras.cameras, db, caller)
+
+
+@router.get("/camera-events")
+def camera_events(
+    camera: str | None = Query(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$"),
+    limit: int = Query(default=20, ge=1, le=50),
+    caller: Caller = Depends(rest_caller),
+    db: Session = Depends(get_db),
+) -> Any:
+    return _do(ai_cameras.events, db, caller, camera, limit)
+
+
+@router.get("/camera-events/{event_id}/snapshot")
+def event_snapshot(
+    event_id: str = EVENT_ID,
+    caller: Caller = Depends(rest_caller),
+    db: Session = Depends(get_db),
+) -> Response:
+    kind, image = _do(ai_cameras.snapshot, db, caller, event_id)
+    return Response(image, media_type=kind, headers={"Cache-Control": "no-store"})
 
 
 # ------------------------------------------------------------ MCP
@@ -228,6 +275,44 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {"readOnlyHint": False},
     },
     {
+        "name": "list_cameras",
+        "description": "The cameras whose events you may see (if the home allows it).",
+        "inputSchema": _schema({}, []),
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "list_camera_events",
+        "description": "Recent camera events (what was seen, when, where), newest first; optionally one camera's.",
+        "inputSchema": _schema(
+            {
+                "camera": {"type": "string", "maxLength": 64},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+            },
+            [],
+        ),
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "get_event_snapshot",
+        "description": "The snapshot image of a camera event (from list_camera_events). No video.",
+        "inputSchema": _schema(
+            {"event_id": {"type": "string", "maxLength": 80}}, ["event_id"]
+        ),
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "invite_guest",
+        "description": "Ask to invite someone as a guest of the home (an admin must approve it; they get the code, not you).",
+        "inputSchema": _schema(
+            {
+                "email": {"type": "string", "maxLength": 255},
+                "name": {"type": "string", "maxLength": 100},
+            },
+            ["email"],
+        ),
+        "annotations": {"readOnlyHint": False},
+    },
+    {
         "name": "check_approval",
         "description": "How a request that waited for approval went: waiting_for_approval, done, failed, denied or expired.",
         "inputSchema": _schema({"approval_id": ID}, ["approval_id"]),
@@ -244,11 +329,15 @@ def _arguments(arguments: dict[str, Any], tool: dict[str, Any]) -> dict[str, Any
         raise AiError(422, f"arguments: unknown {sorted(unknown)}, missing {missing}")
     for name, value in arguments.items():
         kind = schema["properties"][name]["type"]
+        spec = schema["properties"][name]
         ok = {
             "string": isinstance(value, str)
-            and len(value) <= schema["properties"][name].get("maxLength", 200),
+            and len(value) <= spec.get("maxLength", 200),
             "boolean": isinstance(value, bool),
             "object": isinstance(value, dict),
+            "integer": isinstance(value, int)
+            and not isinstance(value, bool)
+            and spec.get("minimum", value) <= value <= spec.get("maximum", value),
         }[kind]
         if not ok:
             raise AiError(422, f"{name} must be a {kind}")
@@ -281,7 +370,27 @@ def call_tool(db: Session, caller: Caller, name: str, arguments: dict[str, Any])
         return ai_actions.run_scene(db, caller, args["scene_id"])
     if name == "set_away_mode":
         return ai_actions.set_away(db, caller, args["on"])
-    return ai_actions.approval(db, caller, args["approval_id"])
+    if name == "list_cameras":
+        return {"cameras": ai_cameras.cameras(db, caller)}
+    if name == "list_camera_events":
+        events = ai_cameras.events(
+            db, caller, args.get("camera"), args.get("limit", 20)
+        )
+        return {"events": events}
+    if name == "get_event_snapshot":
+        kind, image = ai_cameras.snapshot(db, caller, args["event_id"])
+        return Image(kind, image)
+    if name == "invite_guest":
+        return ai_requests.invite(db, caller, args["email"], args.get("name"))
+    return ai_requests.for_agent(db, caller, args["approval_id"])
+
+
+class Image:
+    """A tool's answer that is a picture (MCP image content)."""
+
+    def __init__(self, kind: str, data: bytes) -> None:
+        self.kind = kind
+        self.data = data
 
 
 def _error(id_: Any, code: int, message: str) -> dict[str, Any]:
@@ -320,6 +429,14 @@ def handle(db: Session, caller: Caller, message: Any) -> dict[str, Any] | None:
             return _error(id_, -32602, "tools/call needs a name and arguments")
         try:
             out = call_tool(db, caller, name, arguments)
+            if isinstance(out, Image):
+                image = base64.b64encode(out.data).decode()
+                content = [{"type": "image", "data": image, "mimeType": out.kind}]
+                return {
+                    "jsonrpc": "2.0",
+                    "id": id_,
+                    "result": {"content": content, "isError": False},
+                }
             result = {
                 "content": [{"type": "text", "text": json.dumps(out, default=str)}],
                 "isError": False,

@@ -180,7 +180,24 @@ def create_enrollment(
     its card while it is active, from GET .../members/codes). Emailed with
     a link when an email server is set up: "emailed" is where it went."""
     require_role(db, user.id, home_id, Role.ADMIN)
-    email = normalize_login(db, body.email)
+    return make_enrollment(
+        db, home_id, body.email, body.name, body.role, user.id, request
+    )
+
+
+def make_enrollment(
+    db: Session,
+    home_id: str,
+    email: str,
+    name: str | None,
+    role: str,
+    created_by: str,
+    request: Request,
+) -> dict[str, Any]:
+    """The one-time code, made by an admin (created_by): here, or approving
+    an AI agent's guest invite (app/ai_requests.py). 409 if already a
+    member. The code is in the answer (for the admin) and the email only."""
+    email = normalize_login(db, email)
     existing = db.scalars(select(User).where(func.lower(User.email) == email)).first()
     if (
         existing is not None
@@ -195,11 +212,11 @@ def create_enrollment(
     enrollment = Enrollment(
         home_id=home_id,
         email=email,
-        name=body.name,
-        role=body.role,
+        name=name,
+        role=role,
         code_hash=_hash_code(code),
         code_secret=member_codes.keep(code),
-        created_by=user.id,
+        created_by=created_by,
         expires_at=datetime.now(UTC) + ENROLLMENT_LIFETIME,
     )
     db.add(enrollment)
@@ -207,7 +224,7 @@ def create_enrollment(
     home = db.get(Home, home_id)
     subject, text = member_codes.enrollment_email(
         home.name if home else "a home",
-        body.role,
+        role,
         code,
         member_codes.link(request, "enroll", code),
     )
@@ -215,10 +232,10 @@ def create_enrollment(
     record_event(
         db,
         "enrollment_created",
-        user_id=user.id,
+        user_id=created_by,
         home_id=home_id,
         ip_address=client_ip(request),
-        details={"enrollment_id": enrollment.id, "email": email, "role": body.role},
+        details={"enrollment_id": enrollment.id, "email": email, "role": role},
     )
     return {
         "id": enrollment.id,
