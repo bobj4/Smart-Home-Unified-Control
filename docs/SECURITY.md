@@ -67,6 +67,20 @@ Owner decision 2026-10-22
 - **SEC-70**: Pinned dependencies with hashes. pip_audit and bandit pass before merge.
 - **SEC-80**: Audit log records logins, failures, commands, config changes with who/what/when/where.
 
+## AI Agents (Home AI)
+
+Owner decision 2026-12-18 (docs/AI-AGENTS.md)
+
+- **SEC-90**: Agent API keys work only on `/api/v1/ai/*` and never on any other route; those routes never accept a session cookie, so the CSRF check (SEC-04) does not apply to them, and requests carrying an Origin from another site are refused. The integration is off by default.
+- **SEC-91**: A key is 256 random bits, shown once when made, and stored only as a SHA-256 hash. The key text never appears in logs, audit rows, errors or later answers.
+- **SEC-92**: Each key has an expiry and can be deleted at once; it works only from its allowed networks (the home network by default); it can require every request to be signed with an Ed25519 private key that never reaches the server (timestamp within 5 minutes, single-use nonce). 20 wrong keys from one address in 5 minutes, or more requests than the home's per-key limit, give 429.
+- **SEC-93**: What an agent may do is checked on every request: read only or control, the key's devices, and the home's rules for each kind of action and each command (allowed, ask a person first, never). Camera devices are never shown; camera events and snapshots only if the home allows them, from the cameras it chose, never clips or video.
+- **SEC-94**: Actions set to "ask a person first" wait for an operator or admin (an admin for Away Mode and guest invites), who can approve only what they could do themselves. A request is decided once only (one atomic status change); approving checks everything again first (key, integration, rules, device) and fails, changing nothing, if anything no longer allows it. At most 10 requests wait per key; undecided ones expire.
+- **SEC-95**: The text a person approves is built by the server from the validated command, not written by the agent (an announcement's words are shown quoted).
+- **SEC-96**: Agents' commands go through the same validation and safety limits as anyone's (SEC-40, SEC-41): checked before anyone is asked, and again when approved. Nothing bypasses them.
+- **SEC-97**: An agent can only ask to invite a guest. The one-time code goes to the approving admin and the invite email only, never to the agent or the audit log.
+- **SEC-98**: Every agent action, refusal, request, decision and key change is in the audit log (SEC-80), with the key's name and, for decisions, the person who decided.
+
 ## Threat model
 
 What is protected, from whom, and where the boundaries are. Requirements above
@@ -112,6 +126,9 @@ attacks on the vendors' own cloud services.
 - Backend to devices and vendor services: device data is untrusted input;
   outbound connections go only to hosts an integration declares (SEC-23,
   SEC-63).
+- AI agent to backend (Home AI): every request is untrusted until the key,
+  address, signature and rate checks pass; what it may do is the key's and
+  the home's rules, and risky actions wait for a person (SEC-90 to SEC-98).
 - Agent-written code to main branch: nothing merges without passing the
   checks and the review below.
 
@@ -126,6 +143,7 @@ attacks on the vendors' own cloud services.
 | Exposed services | SEC-50, SEC-52: only the proxy faces the internet; non-root, read-only containers |
 | Supply-chain compromise | SEC-60, SEC-70: hashed pins, pip-audit and bandit before merge, verified updates |
 | Secrets leaking | SEC-30 to SEC-32: environment-only secrets, encrypted vendor tokens, redacted audit log |
+| AI agent key leaked, or an agent manipulated by hostile text (prompt injection) | SEC-90 to SEC-98: keys only for the agent routes, hashed, expiring, deletable, limited to networks and optionally signed; least privilege per key and per command; approval for risky actions with server-built summaries, checked again on approval; limits never bypassed; everything audited |
 
 ## Review protocol
 
