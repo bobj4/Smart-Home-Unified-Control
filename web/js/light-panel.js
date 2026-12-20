@@ -34,15 +34,21 @@ class LightPanel {
 
   send(command, payload) {
     const device = this.device;
+    const shown = () => this.device && this.device.id === device.id;
+    let saved = false;
     return this.app.run(async () => {
       const result = device.isGroup
         ? await this.app.api.groupCommand(this.app.home.id, device.id, command, payload)
         : await this.app.api.sendCommand(this.app.home.id, device.id, command, payload);
-      if (this.device && this.device.id === device.id) {
+      saved = true;
+      if (shown()) {
         this.device.state = device.isGroup ? result.group.state : result.state;
         this.render();
       }
       this.app.status.success(`${device.name}: saved.`);
+    }).then(() => {
+      // Not saved: the sliders, numbers and swatch go back to what the light is.
+      if (!saved && shown()) this.render();
     });
   }
 
@@ -58,10 +64,12 @@ class LightPanel {
     if (s.on) swatch.style.setProperty('--light', lightColor(s));
     const brightnessField = field(`Brightness ${s.brightness}%`, brightness);
     const tempField = field(`White ${s.color_temp} K`, temp);
-    // The numbers (and the preview) follow the slider while it moves; the
-    // light is told when it is let go.
+    // The numbers and the swatch follow the slider (or the color picker)
+    // while it moves; the light is told when it is let go (or the picker is
+    // closed). A white or a color turns the light on: the swatch shows it.
     const preview = (changes) => {
-      if (s.on) swatch.style.setProperty('--light', lightColor({ ...s, ...changes }));
+      const next = { ...s, ...changes };
+      if (next.on) swatch.style.setProperty('--light', lightColor(next));
     };
     whileSliding(brightness, (value) => {
       brightnessField.firstChild.textContent = `Brightness ${value}%`;
@@ -69,8 +77,9 @@ class LightPanel {
     });
     whileSliding(temp, (value) => {
       tempField.firstChild.textContent = `White ${value} K`;
-      preview({ color_temp: Number(value), color_mode: 'temp' });
+      preview({ color_temp: Number(value), color_mode: 'temp', on: true });
     });
+    color.addEventListener('input', () => preview({ color: color.value, color_mode: 'rgb', on: true }));
     const panel = el('div', { className: 'light-panel', testid: 'light-panel', role: 'dialog', 'aria-label': `${this.device.name} settings` }, [
       el('div', { className: 'remote-head' }, [
         el('h2', { text: this.device.name }),
