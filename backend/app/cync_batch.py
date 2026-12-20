@@ -135,7 +135,9 @@ def reported(device: Any, change: dict[str, Any]) -> bool:
         return False  # still white
     rgb = getattr(device, "_rgb", None)
     if "rgb" in change and rgb and isinstance(mode, int) and mode > 100:
-        return all(abs(a - b) <= 16 for a, b in zip(rgb, change["rgb"], strict=False))
+        from app.lights import close_rgb
+
+        return close_rgb(tuple(rgb), tuple(change["rgb"]))
     return True
 
 
