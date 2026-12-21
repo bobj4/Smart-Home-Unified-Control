@@ -14,14 +14,8 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.ai_access import AiError, Caller
-from app.ai_actions import (
-    STRICTNESS,
-    _allowed_ids,
-    _check,
-    _visible,
-    _words,
-    device_out,
-)
+from app.ai_actions import STRICTNESS, _allowed_ids, _check, _visible, _words
+from app.ai_commands import COMMANDS, example
 from app.groups import GROUP_COMMANDS, group_out, list_groups, members
 from app.models import Device, DeviceGroup
 
@@ -60,19 +54,24 @@ def group_rule(db: Session, caller: Caller, group: DeviceGroup, command: str) ->
 
 
 def group_view(db: Session, caller: Caller, group: DeviceGroup) -> dict[str, Any]:
+    """A group as agents see it. Each command as for a device (what it takes
+    in words, an example to send as it is, allow or approve), and the call to
+    make (control_group's arguments), so an agent need not work it out."""
     out = group_out(db, group)
     seen = _seen(db, caller, group)
     commands = {}
     for command in GROUP_COMMANDS:
         rule = group_rule(db, caller, group, command)
-        if rule in ("allow", "approve"):
-            light = next((d for d in seen if d.type == "light"), None)
-            payload = (
-                device_out(caller, light)["commands"].get(command, {}).get("payload")
-                if light
-                else {}
-            )
-            commands[command] = {"payload": payload or {}, "control": rule}
+        if rule not in ("allow", "approve"):
+            continue
+        taker = next(d for d in seen if _takes(d, command))  # one exists: allowed
+        payload = example(taker.type, command, {})
+        commands[command] = {
+            "payload": COMMANDS[taker.type][command],
+            "example": payload,
+            "control": rule,
+            "call": {"group_id": group.id, "command": command, "payload": payload},
+        }
     return {
         "id": group.id,
         "name": group.name,

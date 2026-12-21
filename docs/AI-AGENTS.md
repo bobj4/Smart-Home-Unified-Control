@@ -107,6 +107,12 @@ The tools: `get_home`, `list_devices`, `get_device`, `control_device`,
 `check_approval`. Each device lists the commands it takes and, for each,
 whether the agent may use it now or a person must approve it first.
 
+Each command an agent may use comes with `payload` (what it takes, in
+words), `example` (a payload to send as it is: `{"brightness": 50}`; for a
+thermostat its current set point, for a mode one of its own modes) and
+`control` (allow or approve). A group's commands also give `call`: the
+whole of control_group's arguments.
+
 Device groups: an agent sees a group if its key sees one of the group's
 devices. It may send a group what the app's group controls take (on, off,
 brightness, white, color), to the devices that take it (plugs: on and off),

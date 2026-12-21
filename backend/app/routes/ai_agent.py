@@ -38,7 +38,9 @@ INSTRUCTIONS = (
     " plugs as one: use control_group for it."
     " Each device lists the commands it takes and whether you may use them"
     " (control: allow; approve: a person must approve first; never or read"
-    " only: you may not). An action that needs approval answers"
+    " only: you may not), each with an example payload you can send as it is"
+    " (change only the value); a group's commands also give the whole call"
+    " to make. An action that needs approval answers"
     " waiting_for_approval with an approval_id: tell the user, then ask"
     " check_approval later."
 )
@@ -272,7 +274,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "control_device",
-        "description": "Send a device one of its commands (see its commands: name and payload). May answer waiting_for_approval: a person must approve it first.",
+        "description": "Send a device one of its commands: command is the command's name, payload is the command's example from list_devices (e.g. {\"brightness\": 50}; {} for turn_on). May answer waiting_for_approval: a person must approve it first.",
         "inputSchema": _schema(
             {
                 "device_id": ID,
@@ -291,7 +293,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "control_group",
-        "description": "Send every device in a group a command at once: turn_on, turn_off, set_brightness, set_color_temp or set_color (see the group's commands). May answer waiting_for_approval: a person must approve it first.",
+        "description": "Send every device in a group a command at once: turn_on, turn_off, set_brightness, set_color_temp or set_color. Each command in list_groups has a call: pass its arguments (group_id, command, payload) as they are, changing only the value. May answer waiting_for_approval: a person must approve it first.",
         "inputSchema": _schema(
             {
                 "group_id": ID,

@@ -51,6 +51,17 @@ def test_agents_see_groups(admin, db, owner, csrf, agent, make_device):
         "set_color",
     }
     assert seen["commands"]["turn_off"]["control"] == "allow"
+    # Each command as for a device: in words, an example, and the call.
+    assert seen["commands"]["set_brightness"] == {
+        "payload": '{"brightness": 1-100}',
+        "example": {"brightness": 50},
+        "control": "allow",
+        "call": {
+            "group_id": group,
+            "command": "set_brightness",
+            "payload": {"brightness": 50},
+        },
+    }
     home = c.get("/api/v1/ai/home", headers=bearer(token)).json()
     assert [g["name"] for g in home["groups"]] == ["Ceiling lights"]
     assert c.get("/api/v1/ai/groups", headers=bearer(token)).json()[0]["id"] == group
@@ -151,3 +162,58 @@ def test_a_key_for_some_devices(admin, db, owner, csrf, agent, make_device):
     assert not on(db, b)
     error, text = tool(c, token, "control_group", group_id=lone, command="turn_on")
     assert error and "no such group" in text
+
+
+def test_every_example_works_as_sent(admin, db, owner, csrf, agent, make_device):
+    """For agents that copy: each command's example, and each group call,
+    sent as it is, is done (devices and groups alike, plugs too)."""
+    lamp = make_device(owner.home_id, name="Lamp")
+    plug = make_device(owner.home_id, device_type="plug", name="Fan")
+    lights = group_of(db, owner, "Lights", lamp)
+    plugs = group_of(db, owner, "Plugs", plug)
+    token = make_key(admin, owner, csrf, can_control=True)["token"]
+    c = agent()
+    error, listed = tool(c, token, "list_devices")
+    for device in listed["devices"]:
+        for command, about in device["commands"].items():
+            assert isinstance(about["payload"], str)  # in words, always
+            assert isinstance(about["example"], dict)
+            error, done = tool(
+                c,
+                token,
+                "control_device",
+                device_id=device["id"],
+                command=command,
+                payload=about["example"],
+            )
+            assert not error and done["status"] == "done", (command, done)
+    error, listed = tool(c, token, "list_groups")
+    by_name = {g["name"]: g for g in listed["groups"]}
+    assert set(by_name["Plugs"]["commands"]) == {"turn_on", "turn_off"}
+    assert by_name["Plugs"]["commands"]["turn_on"]["payload"] == "{}"  # as lights'
+    assert by_name["Plugs"]["commands"]["turn_on"]["example"] == {}
+    for group in listed["groups"]:
+        for command, about in group["commands"].items():
+            assert about["call"]["group_id"] in (lights, plugs)
+            error, done = tool(c, token, "control_group", **about["call"])
+            assert not error and done["status"] == "done", (command, done)
+
+
+def test_examples_from_the_devices_own_state():
+    from app.ai_commands import COMMANDS, example
+
+    # A thermostat's set point and modes are its own (its unit, its modes).
+    state = {"heat_setpoint": 21.5, "cool_setpoint": 24, "modes": ["heat", "off"]}
+    assert example("thermostat", "set_temperature", state) == {"temperature": 21.5}
+    assert example("thermostat", "set_cool_temperature", state) == {"temperature": 24}
+    assert example("thermostat", "set_mode", state) == {"mode": "heat"}
+    assert example("water_heater", "set_temperature", {"set_point": 120}) == {
+        "temperature": 120
+    }
+    # Every command has one (a dict), even with nothing in the state.
+    for device_type, commands in COMMANDS.items():
+        for command in commands:
+            assert isinstance(example(device_type, command, {}), dict)
+    # Examples are copies: changing one changes nothing else.
+    example("light", "set_brightness", {})["brightness"] = 1
+    assert example("light", "set_brightness", {}) == {"brightness": 50}

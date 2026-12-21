@@ -29,7 +29,7 @@ from app.ai_access import (
     Caller,
     category_of,
 )
-from app.ai_commands import COMMANDS
+from app.ai_commands import COMMANDS, example
 from app.audit import record_event
 from app.models import Device, DeviceGroup, Home, Scene
 
@@ -56,18 +56,23 @@ def _visible(caller: Caller, device: Device) -> bool:
 def device_out(caller: Caller, device: Device) -> dict[str, Any]:
     """A device as agents see it: its commands, each with whether they may
     use it now (allow) or a person must approve it first (approve)."""
+    state = json.loads(device.state or "{}")
     commands = {}
     for command, payload in COMMANDS.get(device.type, {}).items():
         rule = caller.rule_for(device.type, command)
         if rule in ("allow", "approve"):
-            commands[command] = {"payload": payload, "control": rule}
+            commands[command] = {
+                "payload": payload,  # what it takes, in words
+                "example": example(device.type, command, state),  # send as is
+                "control": rule,
+            }
     return {
         "id": device.id,
         "name": device.name,
         "type": device.type,
         "room": device.room,
         "online": bool(device.online),
-        "state": json.loads(device.state or "{}"),
+        "state": state,
         # its kind's rule: allow, approve (a person first), never, read only
         "control": caller.rule_for(device.type),
         "commands": commands,
