@@ -18,12 +18,14 @@ from app import (
     hue_events,
     init_db,
     input_watch,
+    log_redact,
     neighbors,
     presence_watch,
     refresh,
     weather_watch,
     zigbee2mqtt,
 )
+from app.body_limit import BodyLimitMiddleware
 from app.db_config import settings
 from app.headers import SecurityHeadersMiddleware
 from app.routes import (
@@ -200,6 +202,11 @@ app.add_middleware(
 )
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(VerboseRequestMiddleware)
+# The server's request log hides secrets in addresses (SEC-100).
+log_redact.install()
+
+# Outermost: no request larger than the limit is read (SEC-99).
+app.add_middleware(BodyLimitMiddleware)
 
 app.include_router(auth.router)
 app.include_router(homes.router)

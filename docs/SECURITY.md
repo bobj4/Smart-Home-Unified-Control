@@ -81,6 +81,14 @@ Owner decision 2026-12-18 (docs/AI-AGENTS.md)
 - **SEC-97**: An agent can only ask to invite a guest. The one-time code goes to the approving admin and the invite email only, never to the agent or the audit log.
 - **SEC-98**: Every agent action, refusal, request, decision and key change is in the audit log (SEC-80), with the key's name and, for decisions, the person who decided.
 
+## Requests and logs
+
+Owner decision 2026-12-20 (code review)
+
+- **SEC-99**: No request larger than 8 MB is read: one that says it is larger is answered 413 unread, and one that keeps sending is cut off at the limit (app/body_limit.py, outermost). Before this, a request of any size was read into memory before the login or any other check. The weather stations' receiver (port 8012) takes 16 KB, only from the home network (checked before reading), and closes a connection that stops sending after 10 seconds.
+- **SEC-100**: Secrets in request addresses are not logged: a webhook input's token is replaced and query strings are left out, in the server's request log and in the activity log's verbose_request rows.
+- **SEC-101**: Requests forwarded to another site's server (Homes at other sites) pass the same checks as any other request: an active account, the home's role, and the CSRF token compared in constant time (SEC-04). Wrong site pairing codes count like wrong passwords (SEC-05).
+
 ## Threat model
 
 What is protected, from whom, and where the boundaries are. Requirements above
