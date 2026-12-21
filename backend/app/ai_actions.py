@@ -2,9 +2,9 @@
 REST), within their key and the home's rules (app/ai_access.py):
 
 - see the home: its devices (not camera devices: camera events are in
-  app/ai_cameras.py) with their state, the scenes, Away Mode; a key that
-  lists devices sees only those.
-- control a device, run a scene, switch Away Mode: as the home's rule for
+  app/ai_cameras.py) with their state, its device groups (app/ai_groups.py),
+  the scenes, Away Mode; a key that lists devices sees only those.
+- control a device or a group, run a scene, switch Away Mode: as the home's rule for
   that command (or its kind) says. "approve": the request waits
   (app/ai_requests.py) until a person decides it; approving runs it. The
   agent asks how it went (check_approval).
@@ -101,6 +101,8 @@ def get_device(db: Session, caller: Caller, device_id: str) -> dict[str, Any]:
 
 
 def overview(db: Session, caller: Caller) -> dict[str, Any]:
+    from app import ai_groups
+
     home = db.get(Home, caller.home_id)
     shown = devices(db, caller)
     return {
@@ -108,6 +110,7 @@ def overview(db: Session, caller: Caller) -> dict[str, Any]:
         "away_mode": bool(automation.settings_for(db, caller.home_id).paused),
         "rooms": sorted({d["room"] for d in shown if d["room"]}),
         "devices": shown,
+        "groups": ai_groups.groups(db, caller),
         "can_control": bool(caller.key.can_control),
         "rules": caller.rules,
     }
@@ -312,6 +315,11 @@ def run_action(
         except CommandRejected as rejected:
             raise AiError(rejected.status_code, rejected.reason) from None
         out: dict[str, Any] = {"status": "done", "device": device.name, "state": state}
+    elif kind == "group":
+        from app.ai_groups import run_group
+
+        audit = {"user_id": user_id, "home_id": home_id, "ip_address": address}
+        out = run_group(db, home_id, target_id, command, payload, audit, via)
     elif kind == "scene":
         scene = db.get(Scene, target_id)
         if scene is None or scene.home_id != home_id:

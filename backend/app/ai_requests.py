@@ -35,6 +35,7 @@ from app.models import (
     AiApproval,
     AiKey,
     Device,
+    DeviceGroup,
     HomeMembership,
     Role,
     Scene,
@@ -47,6 +48,7 @@ HISTORY = 20
 RANK = {Role.MEMBER.value: 1, Role.OPERATOR.value: 2, Role.ADMIN.value: 3}
 DECIDES = {  # the lowest role that may decide each kind
     "device": Role.OPERATOR.value,
+    "group": Role.OPERATOR.value,
     "scene": Role.OPERATOR.value,
     "away": Role.ADMIN.value,
     "invite": Role.ADMIN.value,
@@ -297,6 +299,14 @@ def _still_allowed(db: Session, row: AiApproval) -> str | None:
             return "the key may no longer use this device"
         if caller.rule_for(device.type, row.command) in denied:
             return "the rules no longer let agents do this"
+    elif row.kind == "group":
+        from app import ai_groups
+
+        group = db.get(DeviceGroup, row.target_id)
+        if group is None or group.home_id != row.home_id:
+            return "the group was removed"
+        if ai_groups.group_rule(db, caller, group, row.command) in denied:
+            return "the rules no longer let agents do this to the group"
     elif row.kind == "scene":
         scene = db.get(Scene, row.target_id)
         if scene is None or scene.home_id != row.home_id:

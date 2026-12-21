@@ -1087,7 +1087,7 @@ class AiApproval(Base):
         String(36), ForeignKey("ai_keys.id", ondelete="SET NULL")
     )
     key_name: Mapped[str] = mapped_column(String(60))
-    kind: Mapped[str] = mapped_column(String(10))  # device, scene, away, invite
+    kind: Mapped[str] = mapped_column(String(10))  # device, group, scene, away, invite
     target_id: Mapped[str | None] = mapped_column(String(36))
     command: Mapped[str] = mapped_column(String(50))
     payload: Mapped[str] = mapped_column(Text, default="{}")

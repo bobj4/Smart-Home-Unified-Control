@@ -5,6 +5,7 @@ API key, not a login (app/ai_access.py checks every request):
   /api/v1/ai/mcp takes JSON-RPC (initialize, tools/list, tools/call, ping)
   and answers JSON. Its tools do what the REST routes do.
 - REST: /api/v1/ai/home, /devices, /devices/{id}, /devices/{id}/command,
+  /groups, /groups/{id}, /groups/{id}/command,
   /scenes, /scenes/{id}/run, /away, /approvals/{id}, /cameras,
   /camera-events, /camera-events/{id}/snapshot (never clips), /invites.
 
@@ -22,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app import ai_access, ai_actions, ai_cameras, ai_requests
+from app import ai_access, ai_actions, ai_cameras, ai_groups, ai_requests
 from app.ai_access import AiError, Caller
 from app.db_config import get_db
 from app.dependencies import client_ip
@@ -32,7 +33,9 @@ PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 SERVER = {"name": "smart-home", "title": "Smart Home", "version": "1.0.0"}
 INSTRUCTIONS = (
     "Controls a home's lights, plugs, thermostats, TVs, speakers, water"
-    " heaters and garage doors, its scenes and Away Mode. Start with get_home."
+    " heaters and garage doors, its device groups, its scenes and Away Mode."
+    " Start with get_home. A group (list_groups) works several lights or"
+    " plugs as one: use control_group for it."
     " Each device lists the commands it takes and whether you may use them"
     " (control: allow; approve: a person must approve first; never or read"
     " only: you may not). An action that needs approval answers"
@@ -141,6 +144,30 @@ def command(
     db: Session = Depends(get_db),
 ) -> Any:
     return _do(ai_actions.control, db, caller, device_id, body.command, body.payload)
+
+
+@router.get("/groups")
+def groups(caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)) -> Any:
+    return _do(ai_groups.groups, db, caller)
+
+
+@router.get("/groups/{group_id}")
+def group(
+    group_id: str, caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)
+) -> Any:
+    return _do(ai_groups.get_group, db, caller, group_id)
+
+
+@router.post("/groups/{group_id}/command")
+def group_command(
+    group_id: str,
+    body: CommandIn,
+    caller: Caller = Depends(rest_caller),
+    db: Session = Depends(get_db),
+) -> Any:
+    return _do(
+        ai_groups.control_group, db, caller, group_id, body.command, body.payload
+    )
 
 
 @router.get("/scenes")
@@ -257,6 +284,25 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {"readOnlyHint": False, "destructiveHint": False},
     },
     {
+        "name": "list_groups",
+        "description": "Device groups (several lights, or plugs, worked as one): their devices, state and the commands they take.",
+        "inputSchema": _schema({}, []),
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "control_group",
+        "description": "Send every device in a group a command at once: turn_on, turn_off, set_brightness, set_color_temp or set_color (see the group's commands). May answer waiting_for_approval: a person must approve it first.",
+        "inputSchema": _schema(
+            {
+                "group_id": ID,
+                "command": {"type": "string", "pattern": "^[a-z_]+$", "maxLength": 50},
+                "payload": {"type": "object"},
+            },
+            ["group_id", "command"],
+        ),
+        "annotations": {"readOnlyHint": False, "destructiveHint": False},
+    },
+    {
         "name": "list_scenes",
         "description": "The home's scenes, and whether you may run each.",
         "inputSchema": _schema({}, []),
@@ -363,6 +409,12 @@ def call_tool(db: Session, caller: Caller, name: str, arguments: dict[str, Any])
         command = args["command"]
         return ai_actions.control(
             db, caller, args["device_id"], command, args.get("payload") or {}
+        )
+    if name == "list_groups":
+        return {"groups": ai_groups.groups(db, caller)}
+    if name == "control_group":
+        return ai_groups.control_group(
+            db, caller, args["group_id"], args["command"], args.get("payload") or {}
         )
     if name == "list_scenes":
         return {"scenes": ai_actions.scenes(db, caller)}

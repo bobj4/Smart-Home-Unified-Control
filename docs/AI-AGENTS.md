@@ -102,10 +102,17 @@ Other MCP apps (their settings file):
 ```
 
 The tools: `get_home`, `list_devices`, `get_device`, `control_device`,
-`list_scenes`, `run_scene`, `set_away_mode`, `list_cameras`,
+`list_groups`, `control_group`, `list_scenes`, `run_scene`, `set_away_mode`, `list_cameras`,
 `list_camera_events`, `get_event_snapshot`, `invite_guest`,
 `check_approval`. Each device lists the commands it takes and, for each,
 whether the agent may use it now or a person must approve it first.
+
+Device groups: an agent sees a group if its key sees one of the group's
+devices. It may send a group what the app's group controls take (on, off,
+brightness, white, color), to the devices that take it (plugs: on and off),
+under the strictest rule among them: one light whose command waits for
+approval makes the group's wait, and a group with a device the key may not
+control is never allowed (as for scenes).
 
 REST (`Authorization: Bearer <key>` or `X-API-Key: <key>`):
 
@@ -115,6 +122,9 @@ REST (`Authorization: Bearer <key>` or `X-API-Key: <key>`):
 | GET | `/api/v1/ai/devices?room=&type=` | devices |
 | GET | `/api/v1/ai/devices/{id}` | one device |
 | POST | `/api/v1/ai/devices/{id}/command` | `{"command": "turn_on", "payload": {}}` |
+| GET | `/api/v1/ai/groups` | device groups |
+| GET | `/api/v1/ai/groups/{id}` | one group |
+| POST | `/api/v1/ai/groups/{id}/command` | `{"command": "turn_off", "payload": {}}` |
 | GET | `/api/v1/ai/scenes` | scenes |
 | POST | `/api/v1/ai/scenes/{id}/run` | |
 | PUT | `/api/v1/ai/away` | `{"on": true}` |

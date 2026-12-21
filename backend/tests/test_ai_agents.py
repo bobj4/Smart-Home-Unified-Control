@@ -529,6 +529,8 @@ def test_mcp(admin, db, owner, csrf, agent, make_device):
         "list_devices",
         "get_device",
         "control_device",
+        "list_groups",
+        "control_group",
         "list_scenes",
         "run_scene",
         "set_away_mode",
