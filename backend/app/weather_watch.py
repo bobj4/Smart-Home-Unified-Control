@@ -4,7 +4,8 @@
   WEATHER_PORT (8012): consoles cannot use HTTPS. Any path is taken (the
   setup suggests PUSH_PATH); Ambient's consoles put "&" where "?" goes, which
   is fine too. Only from addresses on the home network (private ones), at
-  most a request a second from each, up to MAX_BODY bytes.
+  most a request a second from each, up to MAX_BODY bytes; a connection
+  that stops sending is closed after READ_SECONDS.
 - WeatherFlow Tempest: its hub's UDP broadcasts on port TEMPEST_PORT
   (50222), shared with other programs listening there.
 
@@ -44,6 +45,7 @@ from app.weather_stations import (
 log = logging.getLogger(__name__)
 PUSH_PATH = "/data/report/"
 MAX_BODY = 16_384
+READ_SECONDS = 10
 MIN_SECONDS = 1.0  # between two uploads from one address
 CHECK_SECONDS = 30
 _lock = threading.Lock()
@@ -113,10 +115,17 @@ def fields_of(text: str) -> dict[str, str]:
 
 
 class _PushHandler(BaseHTTPRequestHandler):
+    # A connection that stops sending is closed, not kept (each one is a
+    # thread): a station sends its whole report at once.
+    timeout = READ_SECONDS
+
     def do_GET(self) -> None:  # noqa: N802 (the standard library's name)
         self._take(query_of(self.path))
 
     def do_POST(self) -> None:  # noqa: N802
+        if not at_home(str(self.client_address[0])):
+            self._answer(403)  # before reading anything it sends
+            return
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -124,7 +133,12 @@ class _PushHandler(BaseHTTPRequestHandler):
         if length < 0 or length > MAX_BODY:
             self._answer(413)
             return
-        body = self.rfile.read(length).decode("utf-8", errors="replace")
+        try:
+            raw = self.rfile.read(length)
+        except TimeoutError:
+            self.close_connection = True  # it stopped sending: let it go
+            return
+        body = raw.decode("utf-8", errors="replace")
         query = query_of(self.path)
         self._take("&".join(part for part in (query, body) if part))
 

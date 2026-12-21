@@ -16,6 +16,7 @@ and SiteForwarding, the middleware that sends a linked home's per-home
 requests to its site.
 """
 
+import hmac
 import re
 from typing import Any
 
@@ -40,6 +41,7 @@ from app.db_config import SessionLocal, get_db
 from app.dependencies import client_ip, current_user, require_csrf
 from app.guest_access import require_guest
 from app.models import GUEST_ROLE, Home, HomeMembership, Role, User
+from app.rate_limiter import check_login_allowed, record_login_failure
 from app.sessions import CSRF_HEADER, SESSION_COOKIE, get_valid_session
 
 router = APIRouter(tags=["sites"])
@@ -118,12 +120,17 @@ def pair_site(
     body: PairIn, request: Request, db: Session = Depends(get_db)
 ) -> dict[str, str]:
     """A site server with a pairing code gets the token it connects with.
-    No login: the code (random, half an hour, once) is the permission."""
+    No login: the code (random, half an hour, once) is the permission. Wrong
+    codes count like wrong passwords (SEC-05): 5 from one address in 5
+    minutes give 429."""
+    address = client_ip(request)
+    check_login_allowed(f"site-pairing:{address}", address)
     try:
         home, token = federation.pair(
             db, body.code, body.site_home_id, body.site_name.strip() or "Site"
         )
     except LookupError as error:
+        record_login_failure(f"site-pairing:{address}", address)
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from None
     record_event(
         db,
@@ -187,9 +194,12 @@ class SiteForwarding(BaseHTTPMiddleware):
             )
             csrf = session.csrf_token
             user_id = session.user_id
+            account = db.get(User, user_id)
+            if account is None or not account.is_active:
+                return _deny(401, "Not authenticated")  # as current_user
             role = member.role if member else None
             if role == GUEST_ROLE:
-                user = db.get(User, user_id)
+                user = account
                 try:
                     access = require_guest(db, user, home_id) if user else None
                 except HTTPException as refused:
@@ -198,8 +208,11 @@ class SiteForwarding(BaseHTTPMiddleware):
                     db.expunge(access)
         if role is None:
             return _deny(404, "Not found")
-        if request.method not in SAFE and request.headers.get(CSRF_HEADER) != csrf:
-            return _deny(403, "CSRF check failed")
+        sent = request.headers.get(CSRF_HEADER, "")
+        if request.method not in SAFE and not (
+            sent and hmac.compare_digest(sent, csrf)
+        ):
+            return _deny(403, "CSRF check failed")  # as require_csrf
         if role == GUEST_ROLE:
             # The guest's permissions are here: applied here (federation_guest).
             if access is None:

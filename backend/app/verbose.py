@@ -10,7 +10,8 @@ event types starting with "verbose_":
                           ran, why it was skipped or failed, time taken
   verbose_device_online / verbose_device_offline
                           a device's connection changing, from any source
-Nothing secret is recorded: no request bodies, query strings or headers, and
+Nothing secret is recorded: no request bodies, query strings or headers, no
+secret part of an address (a webhook's token, SEC-100), and
 details still pass through the audit redaction (SEC-32).
 """
 
@@ -26,6 +27,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.audit import record_event
 from app.db_config import SessionLocal
+from app.log_redact import safe_path
 from app.models import AuditEvent, Device, Home, SystemSettings
 from app.models import Session as SessionModel
 from app.sessions import SESSION_COOKIE, hash_token
@@ -174,5 +176,10 @@ def _record_request(
             home_id=home_id,
             user_id=session,
             ip_address=ip,
-            details={"method": method, "path": path[:200], "status": status, "ms": ms},
+            details={
+                "method": method,
+                "path": safe_path(path)[:200],
+                "status": status,
+                "ms": ms,
+            },
         )
