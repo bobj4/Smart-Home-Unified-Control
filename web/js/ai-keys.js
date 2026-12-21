@@ -45,6 +45,10 @@ class AiKeysPanel {
           type: 'button', className: 'danger', testid: 'ai-key-delete-confirm', text: 'Delete',
           onclick: () => this.section.act(() => this.app.api.deleteAiKey(this.app.home.id, key.id), `Key ${key.name} deleted.`),
         }),
+        el('button', {
+          type: 'button', className: 'ghost', testid: 'ai-key-delete-cancel', text: 'Cancel',
+          onclick: () => actions.replaceChildren(edit, remove),
+        }),
       ),
     });
     const edit = el('button', {
@@ -112,7 +116,8 @@ class AiKeysPanel {
       isNew ? publicField : '',
       el('div', { className: 'row' }, [
         el('button', { type: 'submit', testid: isNew ? 'ai-key-create' : 'ai-key-save', text: isNew ? 'Make key' : 'Save' }),
-        isNew ? '' : el('button', { type: 'button', className: 'ghost', text: 'Cancel', onclick: () => this.section.draw() }),
+        // Cancel: the key's row as it was (nothing else on the page changes).
+        isNew ? '' : el('button', { type: 'button', className: 'ghost', testid: 'ai-key-edit-cancel', text: 'Cancel', onclick: () => holder.replaceWith(this.keyRow(key)) }),
       ]),
     ]);
     form.addEventListener('submit', (event) => {
