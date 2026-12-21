@@ -7,6 +7,12 @@ whether it was on). Reset then sends what puts each device back, only
 where it still differs (a light already back as it was gets nothing), and
 forgets it. A device that could not be put back is kept for another try.
 
+Then it checks (lights, plugs and TVs): each device must report being back
+as it was. Bulbs that report on their own (Cync) are given SETTLE_SECONDS
+first, and up to CHECK_SECONDS in all; one that still reports otherwise is
+a failure ("did not go back: it reports ...", the page shows it as an
+error) and is kept for another Reset.
+
 Only what the scene did is put back: what each device was left like is
 noted too (after the run), and a part someone changed since (the lamp they
 dimmed by hand) is left as it is.
@@ -21,6 +27,7 @@ Schedules run their steps without this (no Reset for them).
 """
 
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -31,6 +38,13 @@ from app.groups import members
 from app.models import Device, DeviceGroup, Scene, utcnow
 
 KEEP_FOR = timedelta(hours=12)
+
+# The check after a Reset (see above).
+CHECKED_TYPES = ("light", "plug", "tv")
+REPORTING = ("cync",)  # integrations whose devices report their own state
+SETTLE_SECONDS = 1.5
+CHECK_SECONDS = 6.0
+CHECK_EVERY = 0.5
 
 # command -> what it changes, by device type
 ASPECTS: dict[str, dict[str, tuple[str, ...]]] = {
@@ -411,6 +425,66 @@ def can_reset(scene: Scene) -> bool:
     return bool(scene.before)
 
 
+def _brief(device_type: str, state: dict[str, Any]) -> str:
+    """What a device reports, in a few words."""
+    if not state.get("on"):
+        return "off"
+    if device_type != "light":
+        return "on"
+    color = (
+        state.get("color")
+        if state.get("color_mode") == "rgb"
+        else f"{state.get('color_temp')} K"
+    )
+    return f"on, {state.get('brightness')}%, {color}"
+
+
+def _wait(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def _not_back(
+    db: Session, checks: dict[str, tuple[dict[str, Any], set[str]]]
+) -> dict[str, Device]:
+    """The checked devices that do not report being back yet: those Reset
+    would still send something to."""
+    db.expire_all()
+    left = {}
+    for device_id, (before, aspects) in checks.items():
+        device = db.get(Device, device_id)
+        if device is None:
+            continue
+        if commands_back(device.type, before, _state(device), aspects):
+            left[device_id] = device
+    return left
+
+
+def check_back(
+    db: Session, checks: dict[str, tuple[dict[str, Any], set[str]]], settle: bool
+) -> list[dict[str, str]]:
+    """Wait for the devices to report being back: failures {"device_id",
+    "name", "reason"} for those that do not."""
+    if not checks:
+        return []
+    if settle:
+        _wait(SETTLE_SECONDS)
+    waited = SETTLE_SECONDS if settle else 0.0
+    left = _not_back(db, checks)
+    while left and waited < CHECK_SECONDS:
+        _wait(CHECK_EVERY)
+        waited += CHECK_EVERY
+        left = _not_back(db, checks)
+    return [
+        {
+            "device_id": device.id,
+            "name": device.name,
+            "reason": "did not go back: it reports "
+            + _brief(device.type, _state(device)),
+        }
+        for device in left.values()
+    ]
+
+
 def reset(db: Session, scene: Scene, user_id: str | None) -> dict[str, Any]:
     """Put back what the scene changed: {"done": n, "failed": [{"name",
     "reason"}]}. Devices put back (or already back) are forgotten."""
@@ -421,17 +495,25 @@ def reset(db: Session, scene: Scene, user_id: str | None) -> dict[str, Any]:
     noted: dict[str, Any] = json.loads(scene.before or "{}")
     audit = {"user_id": user_id, "home_id": scene.home_id, "ip_address": None}
     pairs = []
+    checks: dict[str, tuple[dict[str, Any], set[str]]] = {}
+    settle = False
     for device_id, entry in noted.items():
         device = db.get(Device, device_id)
         if device is None or device.home_id != scene.home_id:
             continue  # removed since
         now = _state(device)
-        commands = commands_back(
-            device.type, entry["state"], now, _untouched(entry, now)
-        )
+        aspects = _untouched(entry, now)
+        commands = commands_back(device.type, entry["state"], now, aspects)
         pairs += [(device, _device_command(c, p)) for c, p in commands]
+        if commands and device.type in CHECKED_TYPES:
+            checks[device.id] = (entry["state"], aspects)
+            settle = settle or device.integration in REPORTING
     # All together (Cync lights as one change each: app/cync_batch.py).
     done, missed, _ = apply_batch(db, scene.home_id, pairs, audit)
+    for f in missed:
+        checks.pop(f["device_id"], None)
+    # Then each must report being back (a bulb that missed it says otherwise).
+    missed = missed + check_back(db, checks, settle)
     left = {f["device_id"]: noted[f["device_id"]] for f in missed}
     failed = [{"name": f["name"], "reason": f["reason"]} for f in missed]
     scene = db.get(Scene, scene.id) or scene
