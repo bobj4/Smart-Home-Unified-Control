@@ -5,6 +5,7 @@ API key, not a login (app/ai_access.py checks every request):
   /api/v1/ai/mcp takes JSON-RPC (initialize, tools/list, tools/call, ping)
   and answers JSON. Its tools do what the REST routes do.
 - REST: /api/v1/ai/home, /devices, /devices/{id}, /devices/{id}/command,
+  /devices/command (several at once),
   /groups, /groups/{id}, /groups/{id}/command,
   /scenes, /scenes/{id}/run, /away, /approvals/{id}, /cameras,
   /camera-events, /camera-events/{id}/snapshot (never clips), /invites.
@@ -34,21 +35,29 @@ SERVER = {"name": "smart-home", "title": "Smart Home", "version": "1.0.0"}
 INSTRUCTIONS = (
     "Controls a home's lights, plugs, thermostats, TVs, speakers, water"
     " heaters and garage doors, its device groups, its scenes and Away Mode."
-    " Start with get_home. A group (list_groups) works several lights or"
-    " plugs as one: use control_group for it."
-    " Each device lists the commands it takes and whether you may use them"
-    " (control: allow; approve: a person must approve first; never or read"
-    " only: you may not), each with an example payload you can send as it is"
-    " (change only the value); a group's commands also give the whole call"
-    " to make. An action that needs approval answers"
-    " waiting_for_approval with an approval_id: tell the user, then ask"
-    " check_approval later."
+    " Use as few calls as you can (each counts against a limit):"
+    " 1) Call get_home once: it has every device, group and scene with its"
+    " state and commands, so the list_ and get_ tools are not needed after"
+    " it (call get_home again only to see changes others made)."
+    " 2) For several devices use one call: control_group for a group,"
+    " control_devices for any list of devices; control_device for one."
+    " 3) A command's answer has the device's new state: do not read it again."
+    " 4) A scene (run_scene) is one call for many changes."
+    " Each command lists whether you may use it (control: allow; approve: a"
+    " person must approve first; absent: you may not) and an example payload"
+    " to send as it is (change only the value); a group's commands give the"
+    " whole call. An action that needs approval answers waiting_for_approval"
+    " with an approval_id: tell the user, then ask check_approval later."
+    " A rate limit answer (rate limit: ... try again in N seconds) is not a"
+    " fault in the home: wait that long, then go on."
 )
 MAX_BODY = 65_536
 
 
 def _http(error: AiError) -> HTTPException:
     headers = {"WWW-Authenticate": "Bearer"} if error.status_code == 401 else None
+    if isinstance(error, ai_access.RateLimited):
+        headers = {"Retry-After": str(error.retry_after)}
     return HTTPException(error.status_code, error.reason, headers=headers)
 
 
@@ -59,23 +68,31 @@ def _same_origin(request: Request) -> None:
         raise HTTPException(403, "requests from web pages are not accepted")
 
 
-async def _caller(request: Request, db: Session, way: str) -> Caller:
+async def _authenticate(
+    request: Request, db: Session, way: str, action: bool = True
+) -> Caller:
+    """ai_access.authenticate for this request (raises AiError)."""
     _same_origin(request)
     body = await request.body()
     if len(body) > MAX_BODY:
         raise HTTPException(413, "request too large")
     path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    return await run_in_threadpool(
+        ai_access.authenticate,
+        db,
+        request.headers,
+        client_ip(request),
+        request.method,
+        path,
+        body,
+        way,
+        action,
+    )
+
+
+async def _caller(request: Request, db: Session, way: str) -> Caller:
     try:
-        return await run_in_threadpool(
-            ai_access.authenticate,
-            db,
-            request.headers,
-            client_ip(request),
-            request.method,
-            path,
-            body,
-            way,
-        )
+        return await _authenticate(request, db, way)
     except AiError as error:
         raise _http(error) from None
 
@@ -146,6 +163,19 @@ def command(
     db: Session = Depends(get_db),
 ) -> Any:
     return _do(ai_actions.control, db, caller, device_id, body.command, body.payload)
+
+
+class ManyIn(CommandIn):
+    device_ids: list[str] = Field(min_length=1, max_length=ai_actions.MAX_AT_ONCE)
+
+
+@router.post("/devices/command")
+def command_many(
+    body: ManyIn, caller: Caller = Depends(rest_caller), db: Session = Depends(get_db)
+) -> Any:
+    return _do(
+        ai_actions.control_many, db, caller, body.device_ids, body.command, body.payload
+    )
 
 
 @router.get("/groups")
@@ -286,6 +316,24 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {"readOnlyHint": False, "destructiveHint": False},
     },
     {
+        "name": "control_devices",
+        "description": "Send several devices the same command in one call (e.g. turn_off for every light in a room): device_ids from get_home, command and payload as for control_device. Answers each device's result. Prefer this (or control_group) to calling control_device again and again.",
+        "inputSchema": _schema(
+            {
+                "device_ids": {
+                    "type": "array",
+                    "items": ID,
+                    "minItems": 1,
+                    "maxItems": 50,
+                },
+                "command": {"type": "string", "pattern": "^[a-z_]+$", "maxLength": 50},
+                "payload": {"type": "object"},
+            },
+            ["device_ids", "command"],
+        ),
+        "annotations": {"readOnlyHint": False, "destructiveHint": False},
+    },
+    {
         "name": "list_groups",
         "description": "Device groups (several lights, or plugs, worked as one): their devices, state and the commands they take.",
         "inputSchema": _schema({}, []),
@@ -383,6 +431,9 @@ def _arguments(arguments: dict[str, Any], tool: dict[str, Any]) -> dict[str, Any
             and len(value) <= spec.get("maxLength", 200),
             "boolean": isinstance(value, bool),
             "object": isinstance(value, dict),
+            "array": isinstance(value, list)
+            and spec.get("minItems", 0) <= len(value) <= spec.get("maxItems", 50)
+            and all(isinstance(v, str) for v in value),
             "integer": isinstance(value, int)
             and not isinstance(value, bool)
             and spec.get("minimum", value) <= value <= spec.get("maximum", value),
@@ -411,6 +462,13 @@ def call_tool(db: Session, caller: Caller, name: str, arguments: dict[str, Any])
         command = args["command"]
         return ai_actions.control(
             db, caller, args["device_id"], command, args.get("payload") or {}
+        )
+    if name == "control_devices":
+        ids = args.get("device_ids")
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            raise AiError(422, "device_ids: a list of device ids")
+        return ai_actions.control_many(
+            db, caller, ids, args["command"], args.get("payload") or {}
         )
     if name == "list_groups":
         return {"groups": ai_groups.groups(db, caller)}
@@ -512,10 +570,36 @@ def handle(db: Session, caller: Caller, message: Any) -> dict[str, Any] | None:
 
 @router.post("/mcp")
 async def mcp(request: Request, db: Session = Depends(get_db)) -> Response:
-    caller = await _caller(request, db, "mcp")
+    message: Any
     try:
         message = json.loads(await request.body())
     except ValueError:
+        message = None  # answered once the key is checked
+    messages = message if isinstance(message, list) else [message]
+    calls = [
+        m for m in messages if isinstance(m, dict) and m.get("method") == "tools/call"
+    ]
+    try:
+        caller = await _authenticate(request, db, "mcp", action=bool(calls))
+    except ai_access.RateLimited as limited:
+        if isinstance(message, dict) and calls and "id" in message:
+            # A tool call over the limit: an answer the agent reads (not a
+            # refused request it may take for a broken connection).
+            refused = {
+                "jsonrpc": "2.0",
+                "id": message["id"],
+                "result": {
+                    "content": [{"type": "text", "text": limited.reason}],
+                    "isError": True,
+                },
+            }
+            return JSONResponse(
+                refused, headers={"Retry-After": str(limited.retry_after)}
+            )
+        raise _http(limited) from None
+    except AiError as error:
+        raise _http(error) from None
+    if message is None:
         return JSONResponse(_error(None, -32700, "not JSON"), status_code=400)
     if isinstance(message, list):  # a batch (older clients)
         if not message or len(message) > 20:

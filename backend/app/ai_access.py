@@ -16,7 +16,9 @@ An AI agent sends an API key: "Authorization: Bearer shk_<prefix>_<secret>"
    and X-Signature: the Ed25519 signature (base64) of
    "METHOD\\nPATH?QUERY\\nTIMESTAMP\\nNONCE\\nSHA256(BODY) in hex". The
    private key stays with the agent (the cryptography library checks it).
-4. At most the home's rate_per_minute requests a minute per key.
+4. At most the home's rate_per_minute actions a minute per key (REST calls,
+   MCP tool calls; MCP's own messages: PROTOCOL_FACTOR times as many). Over
+   it: 429 with Retry-After, and for an MCP tool call a tool answer saying so.
 
 What it may do: the key reads, or reads and controls; only its devices if
 it lists them. Each kind of action (CATEGORIES) is allowed, waits for a
@@ -303,13 +305,33 @@ def failed(address: str | None) -> None:
             _failures.clear()
 
 
-def rate_ok(key_id: str, per_minute: int) -> bool:
+class RateLimited(AiError):
+    """Over a key's limit: retry_after, the seconds until it may again."""
+
+    def __init__(self, reason: str, retry_after: int) -> None:
+        super().__init__(429, reason)
+        self.retry_after = retry_after
+
+
+# MCP's own messages (initialize, tools/list, ping...) are not actions: they
+# have a limit of their own, this many times the home's, so that an agent's
+# setup never uses up what it may do.
+PROTOCOL_FACTOR = 10
+
+
+def rate_wait(name: str, per_minute: int) -> int:
+    """0 (and counted) if another call fits in the minute; else the seconds
+    until one does."""
     with _lock:
-        calls = _recent(_calls, key_id, 60)
+        calls = _recent(_calls, name, 60)
         if len(calls) >= per_minute:
-            return False
+            return max(1, int(calls[0] + 60 - time.monotonic()) + 1)
         calls.append(time.monotonic())
-        return True
+        return 0
+
+
+def rate_ok(key_id: str, per_minute: int) -> bool:
+    return rate_wait(key_id, per_minute) == 0
 
 
 # ------------------------------------------------------------ the home's rules
@@ -425,8 +447,11 @@ def authenticate(
     path: str,
     body: bytes,
     way: str,
+    action: bool = True,
 ) -> Caller:
-    """The checks above; raises AiError (401, 403, 409, 429)."""
+    """The checks above; raises AiError (401, 403, 409, 429: RateLimited).
+    action: a REST call or an MCP tool call (counted against the home's
+    rate_per_minute); otherwise an MCP message of its own (PROTOCOL_FACTOR)."""
     from app import federation
     from app.audit import record_event
 
@@ -471,8 +496,16 @@ def authenticate(
             check_signature(key.public_key, headers, method, path, body)
         except AiError as error:
             raise deny(error.status_code, error.reason) from None
-    if not rate_ok(key.id, settings.rate_per_minute):
-        raise AiError(429, "too many requests: slow down")
+    per_minute = settings.rate_per_minute * (1 if action else PROTOCOL_FACTOR)
+    wait = rate_wait(key.id if action else f"{key.id}:protocol", per_minute)
+    if wait:
+        what = "actions" if action else "messages"
+        raise RateLimited(
+            f"rate limit: {per_minute} {what} a minute for this key (the home's"
+            f" setting); nothing is wrong with the devices. Try again in {wait}"
+            " seconds; to change several lights, use their group (one call).",
+            wait,
+        )
     now = utcnow()
     if (
         key.last_used_at is None

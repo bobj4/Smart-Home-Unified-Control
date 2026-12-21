@@ -214,6 +214,35 @@ def control(
     )
 
 
+MAX_AT_ONCE = 50
+
+
+def control_many(
+    db: Session,
+    caller: Caller,
+    device_ids: list[str],
+    command: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """The same command to several devices in one call (one action for the
+    rate limit): each as control() would do it, one refused or failing not
+    stopping the others. results: each device's answer, or its error."""
+    if not device_ids or len(device_ids) > MAX_AT_ONCE:
+        raise AiError(422, f"device_ids: 1 to {MAX_AT_ONCE}")
+    results = []
+    for device_id in dict.fromkeys(device_ids):  # each once, in order
+        try:
+            out = control(db, caller, device_id, command, payload)
+            results.append({"device_id": device_id, **out})
+        except AiError as error:
+            db.rollback()
+            results.append(
+                {"device_id": device_id, "status": "refused", "reason": error.reason}
+            )
+    done = sum(1 for r in results if r.get("status") == "done")
+    return {"done": done, "of": len(results), "results": results}
+
+
 def run_scene(db: Session, caller: Caller, scene_id: str) -> dict[str, Any]:
     scene = db.get(Scene, scene_id)
     if scene is None or scene.home_id != caller.home_id:

@@ -102,10 +102,19 @@ Other MCP apps (their settings file):
 ```
 
 The tools: `get_home`, `list_devices`, `get_device`, `control_device`,
-`list_groups`, `control_group`, `list_scenes`, `run_scene`, `set_away_mode`, `list_cameras`,
+`control_devices`, `list_groups`, `control_group`, `list_scenes`, `run_scene`, `set_away_mode`, `list_cameras`,
 `list_camera_events`, `get_event_snapshot`, `invite_guest`,
 `check_approval`. Each device lists the commands it takes and, for each,
 whether the agent may use it now or a person must approve it first.
+
+Fewest requests: agents are told (MCP's instructions) to call `get_home`
+once (it has every device, group and scene, with state and commands), to
+use one call for several devices (`control_group`, `control_devices`), and
+not to read a device again after a command (the answer has its new state).
+The rate limit (requests a minute, What agents may do) counts actions only:
+REST calls and MCP tool calls, not MCP's own messages (those may be ten
+times as many). Over it, an agent gets an answer saying how long to wait
+(and Retry-After).
 
 Each command an agent may use comes with `payload` (what it takes, in
 words), `example` (a payload to send as it is: `{"brightness": 50}`; for a
@@ -128,6 +137,7 @@ REST (`Authorization: Bearer <key>` or `X-API-Key: <key>`):
 | GET | `/api/v1/ai/devices?room=&type=` | devices |
 | GET | `/api/v1/ai/devices/{id}` | one device |
 | POST | `/api/v1/ai/devices/{id}/command` | `{"command": "turn_on", "payload": {}}` |
+| POST | `/api/v1/ai/devices/command` | `{"device_ids": ["…", "…"], "command": "turn_off", "payload": {}}` |
 | GET | `/api/v1/ai/groups` | device groups |
 | GET | `/api/v1/ai/groups/{id}` | one group |
 | POST | `/api/v1/ai/groups/{id}/command` | `{"command": "turn_off", "payload": {}}` |
