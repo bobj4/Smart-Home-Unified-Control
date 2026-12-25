@@ -7,8 +7,8 @@ finding the speakers and announcements.
 
 ## Adding them
 
-Settings › Integrations: turn on **Sonos**, then **Find speakers on my
-network** (an SSDP search), or **Add by address** with a speaker's IP. Each
+Settings › Integrations: turn on **Sonos**, then **Find Devices**
+(an SSDP search), or **Add by address** with a speaker's IP. Each
 speaker is named and put in a room after its Sonos room. Its card shows
 what it plays, **Play** / **Pause**, its volume, and **Announce**.
 

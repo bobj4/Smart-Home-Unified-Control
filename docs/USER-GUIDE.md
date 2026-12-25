@@ -180,7 +180,7 @@ devices):
   also needs your TP-Link login).
 - **Rheem EcoNet**: your EcoNet email and password; **Sync** finds the
   water heaters.
-- **Samsung, LG and Roku TVs**: **Find TVs on my network** (leave the
+- **Samsung, LG and Roku TVs**: **Find Devices** under Find TVs on my network (leave the
   network blank to search the one you or the server are on), then pair.
   Turn on the TV's **Power On with Mobile** (or "IP Remote") so it can be
   turned on over the network.
@@ -203,17 +203,17 @@ devices):
   in Zigbee2MQTT. **Allow new devices to join** opens pairing for 4
   minutes. Contact, motion and leak sensors show Open / Closed (and so on)
   and can be "Only when" conditions. See docs/ZIGBEE2MQTT.md.
-- **WiZ** and **Govee**: **Find lights on my network**, or **Add by
+- **WiZ** and **Govee**: **Find Devices**, or **Add by
   address**. Govee lights need **LAN Control** turned on in the Govee Home
   app. See docs/WIZ-GOVEE.md.
-- **Sonos**: **Find speakers on my network**, or **Add by address**. Each
+- **Sonos**: **Find Devices**, or **Add by address**. Each
   speaker's card: Play / Pause, volume, and **Announce** (type the words).
   Admins set the **Piper server** (for the words; without it, the chime
   only) and the announcement volume, and can send a **Test announcement**.
   In a scene, a speaker's **Announce** step says the words (chime first if
   ticked). Settings › Admin › Schedules and Scenes: **When a doorbell rings
   (Google Nest), run** a scene. See docs/SONOS.md.
-- **Shelly**: **Find Shelly devices on my network**, or **Add by address**.
+- **Shelly**: **Find Devices**, or **Add by address**.
   Relays and plugs switch; their power, and meters' (EM, Pro 3EM), show on
   the **Energy** window. See docs/SHELLY.md.
 - **UPS (NUT)** (admins): where the server's NUT (upsd) is; the UPS shows

@@ -199,6 +199,4 @@ def test_ui_energy_window_and_panel(open_page, db, owner, plug, em):
     page.get_by_test_id("energy-close").click()
     panel = _ui.go_settings(page, "integrations").get_by_test_id("lan-shelly")
     expect(panel.get_by_test_id("lan-devices")).to_contain_text("Kettle · 127.0.0.1")
-    expect(panel.get_by_test_id("lan-discover")).to_have_text(
-        "Find Shelly devices on my network"
-    )
+    expect(panel.get_by_test_id("lan-discover")).to_have_text("Find Devices")

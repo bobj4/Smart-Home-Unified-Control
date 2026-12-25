@@ -44,7 +44,7 @@ function tvScanPanel(view) {
       : [el('p', { className: 'muted', testid: 'tv-scan-none', text: `No TVs found on ${found.network}. Is each TV on (or in standby with network wake-up on)?` })]));
   };
   const search = el('button', {
-    type: 'button', className: 'secondary', testid: 'tv-scan', text: 'Find TVs',
+    type: 'button', className: 'secondary', testid: 'tv-scan', text: 'Find Devices',
     onclick: () => runWithNote(app, note, 'Searching your network (a few seconds)…', async () => {
       show({ ...(await app.api.findTvs(app.home.id, network.value.trim() || null)), home: app.home.id });
     }),

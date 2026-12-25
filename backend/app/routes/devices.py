@@ -264,6 +264,37 @@ def list_devices(
     return [_device_out(d) for d in devices]
 
 
+_refreshed_at: dict[str, float] = {}
+REFRESH_EVERY = 10  # seconds: the button pressed again sooner reads nothing
+
+
+@router.post("/refresh", dependencies=[Depends(require_csrf)])
+def refresh_devices(
+    home_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """Refresh on the Devices page: ask every integration for its devices'
+    state now (app/refresh.refresh_home), instead of at the next pass.
+    Answers the integrations that could not be read."""
+    import time
+
+    from app import integration_status, refresh
+    from app.features import BY_ID
+
+    require_role(db, user.id, home_id)
+    now = time.monotonic()
+    last = _refreshed_at.get(home_id)
+    done = last is None or now - last >= REFRESH_EVERY
+    if done:
+        _refreshed_at[home_id] = now
+        refresh.refresh_home(db, home_id, forced=True)
+    problems = [
+        {"integration": BY_ID[name].name if name in BY_ID else name, **problem}
+        for name, problem in integration_status.for_home(home_id).items()
+        if integration_enabled(db, home_id, name)
+    ]
+    return {"refreshed": done, "problems": problems}
+
+
 @router.get("/{device_id}")
 def get_device(
     home_id: str,

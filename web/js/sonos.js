@@ -1,6 +1,6 @@
 /**
  * Settings > Integrations > Sonos (backend/app/sonos_home.py): the
- * speakers, Find speakers on my network, Add by address (operators), the
+ * speakers, Find Devices, Add by address (operators), the
  * announcement settings (admins): the Piper server for the words, and the
  * volume; and a test announcement.
  */
@@ -41,7 +41,7 @@ class SonosPanel {
         ? el('ul', { className: 'plain-list', testid: 'sonos-devices' }, info.devices.map((d) => el('li', { text: `${d.name} · ${d.host}${d.online ? '' : ' · not answering'}` })))
         : el('p', { className: 'muted', testid: 'sonos-empty', text: 'None yet.' }),
       el('button', {
-        type: 'button', testid: 'sonos-discover', text: 'Find speakers on my network',
+        type: 'button', testid: 'sonos-discover', text: 'Find Devices',
         onclick: () => this.app.run(async () => {
           const found = await this.app.api.discoverSonos(home);
           this.app.status.success(`Sonos: ${found.created} new, ${found.updated} already here.`);

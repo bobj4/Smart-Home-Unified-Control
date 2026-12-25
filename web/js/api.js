@@ -118,6 +118,7 @@ class SmartHomeAPI {
   }
   setDeviceLimits(homeId, deviceId, limits) { return this.put(`/homes/${enc(homeId)}/devices/${enc(deviceId)}/limits`, limits); }
   deleteDevice(homeId, deviceId) { return this.del(`/homes/${enc(homeId)}/devices/${enc(deviceId)}`); }
+  refreshDevices(homeId) { return this.post(`/homes/${enc(homeId)}/devices/refresh`, {}); }
   updateDevice(homeId, deviceId, changes) {
     return this.patch(`/homes/${enc(homeId)}/devices/${enc(deviceId)}`, changes);
   }

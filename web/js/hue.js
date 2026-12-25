@@ -43,7 +43,7 @@ class HuePanel {
       el('p', { className: 'note', testid: 'hue-paired', text: `Paired with the bridge at ${bridge.host}: ${bridge.devices} light${bridge.devices === 1 ? '' : 's'} and plugs.` }),
       el('div', { className: 'row' }, [
         el('button', {
-          type: 'button', className: 'secondary', testid: 'hue-sync', text: 'Find lights again',
+          type: 'button', className: 'secondary', testid: 'hue-sync', text: 'Find Devices',
           onclick: () => runWithNote(this.app, note, 'Asking the bridge…', async () => {
             const found = await this.app.api.syncHue(this.app.home.id);
             this.draw(found);

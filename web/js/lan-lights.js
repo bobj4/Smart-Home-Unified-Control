@@ -6,9 +6,9 @@
  */
 
 const LAN_LIGHTS = {
-  wiz: ['WiZ', 'WiZ lights and plugs answer on the home network (no account). Set them up in the WiZ app first.', 'Find lights on my network'],
-  govee: ['Govee', 'Turn on LAN Control for each light in the Govee Home app (the light\'s settings), then search.', 'Find lights on my network'],
-  shelly: ['Shelly', 'Relays and plugs switch on and off; their power, and Shelly meters\' (EM, Pro 3EM), show on the Energy window. A device with a password is not supported.', 'Find Shelly devices on my network'],
+  wiz: ['WiZ', 'WiZ lights and plugs answer on the home network (no account). Set them up in the WiZ app first.', 'Find Devices'],
+  govee: ['Govee', 'Turn on LAN Control for each light in the Govee Home app (the light\'s settings), then search.', 'Find Devices'],
+  shelly: ['Shelly', 'Relays and plugs switch on and off; their power, and Shelly meters\' (EM, Pro 3EM), show on the Energy window. A device with a password is not supported.', 'Find Devices'],
 };
 
 class LanLightsPanel {

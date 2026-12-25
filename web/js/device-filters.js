@@ -38,8 +38,33 @@ class DeviceFilters {
     document.addEventListener('click', (event) => {
       if (this.menu.open && !this.menu.contains(event.target)) this.menu.open = false;
     });
-    this.element = el('div', { className: 'device-filters', testid: 'device-filters' }, [this.search, this.menu]);
+    // Refresh: every integration is asked for its devices' state now
+    // (otherwise the server reads them every few minutes by itself).
+    this.refresh = el('button', {
+      type: 'button', className: 'secondary', testid: 'devices-refresh', text: 'Refresh',
+      title: "Ask every integration for its devices' state now",
+      onclick: () => this.refreshNow(),
+    });
+    this.element = el('div', { className: 'device-filters', testid: 'device-filters' }, [this.search, this.menu, this.refresh]);
     this.label();
+  }
+
+  async refreshNow() {
+    const { app } = this.view;
+    this.refresh.disabled = true;
+    this.refresh.textContent = 'Refreshing…';
+    try {
+      await app.run(async () => {
+        const out = await app.api.refreshDevices(app.home.id);
+        await this.view.load();
+        const trouble = out.problems.map((p) => `${p.integration}: ${p.reason}`).join('; ');
+        if (trouble) app.status.error(`Refreshed, but ${trouble}.`);
+        else app.status.success(out.refreshed ? 'Devices refreshed.' : 'Devices refreshed a moment ago.');
+      });
+    } finally {
+      this.refresh.disabled = false;
+      this.refresh.textContent = 'Refresh';
+    }
   }
 
   ticked() {
@@ -88,6 +113,8 @@ class DeviceFilters {
 
   /** The type boxes: only the types this home has. */
   setTypes(types) {
+    // Not for guests (they use the devices they were given, as they are).
+    this.refresh.hidden = !this.view.app.can('member') || Boolean(this.view.app.api.guest);
     const wanted = [...new Set(types)].sort();
     const have = [...this.typeBoxes.querySelectorAll('input')].map((box) => box.value);
     if (wanted.join('|') !== have.join('|')) {
