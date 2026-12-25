@@ -5,6 +5,10 @@ read at most every RHEEM_SECONDS per home, because EcoNet refuses accounts
 that log in too often. Frigate is read by the browser when the Cameras page
 is open, so it is not polled here. Google Nest: its events each pass, its
 devices now and then (app/nest_home.refresh).
+
+Refresh on the Devices page runs one home's pass now (refresh_home with
+forced): Cync is read even if it was read in the last CYNC_SECONDS (but not
+twice in FORCED_SECONDS); Rheem keeps its limit (EcoNet locks accounts).
 """
 
 import asyncio
@@ -44,6 +48,7 @@ from app.models import Device, Home, utcnow
 
 RHEEM_SECONDS = 300
 CYNC_SECONDS = 300  # each read opens a connection to Cync's server
+FORCED_SECONDS = 20  # Refresh on the Devices page: at most this often
 log = logging.getLogger(__name__)
 _rheem_read_at: dict[str, float] = {}
 _cync_read_at: dict[str, float] = {}
@@ -130,12 +135,16 @@ def refresh_rheem(db: Session, home_id: str, now: float | None = None) -> bool:
     return True
 
 
-def refresh_cync(db: Session, home_id: str, now: float | None = None) -> bool:
+def refresh_cync(
+    db: Session, home_id: str, now: float | None = None, forced: bool = False
+) -> bool:
     """Re-sync the home's Cync account (devices and their state) at most
-    every CYNC_SECONDS. Returns whether Cync was read."""
+    every CYNC_SECONDS (FORCED_SECONDS when asked for: Refresh). Returns
+    whether Cync was read."""
     now = time.monotonic() if now is None else now
     last = _cync_read_at.get(home_id)
-    if last is not None and now - last < CYNC_SECONDS:
+    wait = FORCED_SECONDS if forced else CYNC_SECONDS
+    if last is not None and now - last < wait:
         return False
     if not integration_enabled(db, home_id, cync_home.INTEGRATION):
         return False
@@ -159,54 +168,63 @@ def refresh_cync(db: Session, home_id: str, now: float | None = None) -> bool:
 
 def refresh_all(db: Session) -> None:
     for home_id in db.scalars(select(Home.id)).all():
-        steps = (
-            (refresh_tvs, "samsung_tv"),
-            (roku_home.refresh, "roku_tv"),
-            (hue_home.refresh, "hue"),
-            (kasa_home.refresh, "kasa"),
-            (lg_home.refresh, "lg_tv"),
-            (ratgdo_home.refresh, "ratgdo"),
-            (refresh_rheem, "rheem_econet"),
-            (refresh_cync, "cync"),
-            (smartthings_oauth.keep_fresh, "smartthings"),
-            (nest_home.refresh, "google_nest"),
-            (lan_lights.refresh, "wiz and govee"),
-            (sonos_home.refresh, "sonos"),
-            (shelly_home.refresh, "shelly"),
-            (ups_home.refresh, "ups"),
-            (weather_home.refresh, "weather stations"),
-        )
-        for step, integration in steps:
-            start = time.monotonic()
-            try:
-                result = step(db, home_id)
-            except Exception as error:  # one broken home must not stop the others
-                db.rollback()
-                log.exception("live refresh failed (%s)", step.__name__)
-                verbose.note(
-                    db,
-                    "refresh",
-                    home_id=home_id,
-                    details={
-                        "integration": integration,
-                        "result": "error",
-                        "reason": type(error).__name__,
-                        "ms": verbose.ms_since(start),
-                    },
-                )
-                continue
-            if result:  # it really read the integration (not skipped as recent)
-                verbose.note(
-                    db,
-                    "refresh",
-                    home_id=home_id,
-                    details={
-                        "integration": integration,
-                        "result": "ok",
-                        "changed": result if result is not True else None,
-                        "ms": verbose.ms_since(start),
-                    },
-                )
+        refresh_home(db, home_id)
+
+
+def refresh_home(db: Session, home_id: str, forced: bool = False) -> None:
+    """One home's pass; one integration failing does not stop the others."""
+
+    def cync(db_: Session, home: str) -> bool:
+        return refresh_cync(db_, home, forced=forced)
+
+    steps = (
+        (refresh_tvs, "samsung_tv"),
+        (roku_home.refresh, "roku_tv"),
+        (hue_home.refresh, "hue"),
+        (kasa_home.refresh, "kasa"),
+        (lg_home.refresh, "lg_tv"),
+        (ratgdo_home.refresh, "ratgdo"),
+        (refresh_rheem, "rheem_econet"),
+        (cync, "cync"),
+        (smartthings_oauth.keep_fresh, "smartthings"),
+        (nest_home.refresh, "google_nest"),
+        (lan_lights.refresh, "wiz and govee"),
+        (sonos_home.refresh, "sonos"),
+        (shelly_home.refresh, "shelly"),
+        (ups_home.refresh, "ups"),
+        (weather_home.refresh, "weather stations"),
+    )
+    for step, integration in steps:
+        start = time.monotonic()
+        try:
+            result = step(db, home_id)
+        except Exception as error:  # one broken home must not stop the others
+            db.rollback()
+            log.exception("live refresh failed (%s)", step.__name__)
+            verbose.note(
+                db,
+                "refresh",
+                home_id=home_id,
+                details={
+                    "integration": integration,
+                    "result": "error",
+                    "reason": type(error).__name__,
+                    "ms": verbose.ms_since(start),
+                },
+            )
+            continue
+        if result:  # it really read the integration (not skipped as recent)
+            verbose.note(
+                db,
+                "refresh",
+                home_id=home_id,
+                details={
+                    "integration": integration,
+                    "result": "ok",
+                    "changed": result if result is not True else None,
+                    "ms": verbose.ms_since(start),
+                },
+            )
 
 
 def _pass() -> None:

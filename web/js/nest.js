@@ -49,7 +49,7 @@ class NestPanel {
       el('p', { className: 'warning', testid: 'nest-paid', text: 'Google charges for this: Nest devices can only be reached through Google\'s Device Access, which needs a one-time, non-refundable US$5 registration (a personal Google account, not Workspace). Without it, Nest cannot be connected.' }),
       info.problem ? el('p', { className: 'error', testid: 'nest-problem', text: info.problem }) : '',
       el('p', { className: 'muted', testid: 'nest-state', text: info.connected ? `Signed in (Device Access project ${info.project_id}).${info.subscription ? ' Camera and doorbell events: on.' : ' Camera and doorbell events: off (no Pub/Sub subscription).'}` : 'Not signed in yet.' }),
-      info.connected && this.app.can('operator') ? el('button', { type: 'button', className: 'secondary', testid: 'nest-sync', text: 'Find devices', onclick: () => this.sync() }) : '',
+      info.connected && this.app.can('operator') ? el('button', { type: 'button', className: 'secondary', testid: 'nest-sync', text: 'Find Devices', onclick: () => this.sync() }) : '',
       admin ? this.setupForm(info) : '',
       admin && info.configured ? this.finishForm() : '',
       admin && info.configured ? el('button', { type: 'button', className: 'ghost', testid: 'nest-disconnect', text: 'Disconnect', onclick: () => this.disconnect() }) : '',

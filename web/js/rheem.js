@@ -28,7 +28,7 @@ class RheemPanel {
     }
     if (this.app.can('operator')) {
       box.append(el('button', {
-        type: 'button', className: 'secondary', testid: 'rheem-sync', text: 'Find water heaters',
+        type: 'button', className: 'secondary', testid: 'rheem-sync', text: 'Find Devices',
         onclick: () => this.app.run(async () => {
           const result = await this.app.api.syncRheem(this.app.home.id);
           this.app.status.success(`Water heaters: ${result.created} new, ${result.updated} updated.`);

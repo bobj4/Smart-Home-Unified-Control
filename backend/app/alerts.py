@@ -22,6 +22,13 @@ see app/device_alerts.py; camera labels are in Integrations > Frigate):
   ai            an AI agent asks to do something that needs approval
                 (app/ai_requests; in the bell while it waits, with
                 Approve and Deny for those who may decide it)
+  integration   an integration stops connecting (Cync refused the login,
+                a server stopped answering: the "Connection problem" in
+                Settings > Integrations, app/integration_status) for
+                INTEGRATION_MINUTES; each problem and each recovery is
+                also in the activity log (integration_problem,
+                integration_recovered). Google Nest and SmartThings have
+                their own kinds (nest, smartthings) for their sign-ins.
 
 Each person picks the kinds they want and how (My Account > Alerts):
 nothing is sent until they do, and once they have chosen, their bell (and
@@ -81,7 +88,12 @@ KINDS = {
     "ups": "The power goes out or comes back (the UPS), or its battery runs low",
     "leak": "A leak sensor finds water (Ecowitt, Ambient Weather)",
     "ai": "An AI agent asks to do something that needs approval",
+    "integration": "An integration stops connecting (a login refused, a server not answering)",
 }
+# A problem must last this long before it alerts (a refresh that fails once
+# and works the next time is not one); the activity log has it at once.
+INTEGRATION_MINUTES = 2
+OWN_KINDS = {"google_nest", "samsung_tv"}  # alerted as nest and smartthings
 PUSH_KEY = "webpush"
 # Push services browsers use; nothing else is ever sent a notification.
 PUSH_HOSTS = (
@@ -382,6 +394,7 @@ class Watch:
     alerted: set[tuple[str, str]] = field(default_factory=set)
     heater_alerts: dict[str, int] = field(default_factory=dict)
     camera_seen: dict[str, float] = field(default_factory=dict)
+    problems: dict[tuple[str, str], str] = field(default_factory=dict)
 
     def condition(self, key: tuple[str, str], holds: bool, now: float) -> float:
         """How long the condition has held (0 when it does not); a new
@@ -525,6 +538,7 @@ def check_home(
     sent += _check_cameras(db, home_id, row, where, watch)
     sent += _check_smartthings(db, home_id, where, watch)
     sent += _check_nest(db, home_id, where, watch)
+    sent += _check_integrations(db, home_id, where, now, watch)
     sent += _check_filters(db, home_id, where)
     return sent
 
@@ -551,6 +565,73 @@ def _check_filters(db: Session, home_id: str, where: str) -> int:
             "Press Changed Filter in the app once it is replaced.",
             f"filter-{device.id}",
             keep=False,
+        )
+    return sent
+
+
+def _integration_title(name: str) -> str:
+    from app.features import INTEGRATIONS
+
+    return next((i.name for i in INTEGRATIONS if i.id == name), name)
+
+
+def _check_integrations(
+    db: Session, home_id: str, where: str, now: float, watch: Watch
+) -> int:
+    """Connection problems (app/integration_status): in the activity log when
+    one starts, changes or ends; an alert once it has lasted
+    INTEGRATION_MINUTES, once each time it happens."""
+    from app import integration_status
+
+    problems = {
+        name: problem["reason"]
+        for name, problem in integration_status.for_home(home_id).items()
+        if integration_enabled(db, home_id, name)
+    }
+    sent = 0
+    for name, reason in problems.items():
+        key = (home_id, f"integration-{name}")
+        lasted = watch.condition(key, True, now)
+        title = _integration_title(name)
+        if watch.problems.get(key) != reason:
+            watch.problems[key] = reason
+            record_event(
+                db,
+                "integration_problem",
+                home_id=home_id,
+                details={"integration": title, "reason": reason},
+            )
+        if (
+            name not in OWN_KINDS
+            and lasted >= INTEGRATION_MINUTES * 60
+            and watch.once(key)
+        ):
+            sent += deliver(
+                db,
+                home_id,
+                "integration",
+                f"{title} stopped connecting",
+                f"{where}: {title}: {reason}. See Settings > Integrations.",
+                key[1],
+            )
+    # Those that work again.
+    for key in [k for k in watch.problems if k[0] == home_id]:
+        name = key[1].removeprefix("integration-")
+        if name in problems:
+            continue
+        began = watch.since.get(key, now)
+        watch.condition(key, False, now)
+        watch.problems.pop(key, None)
+        if not integration_enabled(db, home_id, name):
+            continue  # turned off, not working again
+        record_event(
+            db,
+            "integration_recovered",
+            home_id=home_id,
+            details={
+                "integration": _integration_title(name),
+                "minutes": int((now - began) // 60),
+            },
         )
     return sent
 

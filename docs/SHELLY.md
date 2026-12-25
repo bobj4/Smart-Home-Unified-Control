@@ -5,8 +5,8 @@ no Shelly account. Gen 1 and Gen 2/3 (Plus, Pro, Mini) devices both work.
 
 ## Adding them
 
-Settings › Integrations: turn on **Shelly**, then **Find Shelly devices on
-my network** (it asks every address of the server's /24, a few seconds),
+Settings › Integrations: turn on **Shelly**, then **Find Devices**
+(it asks every address of the server's /24, a few seconds),
 or **Add by address** with the device's IP (a DHCP reservation keeps it).
 
 - Each relay is a plug: on/off, and its power when it measures it (Plug S,

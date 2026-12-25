@@ -34,6 +34,7 @@ Kind = Literal[
     "ups",
     "leak",
     "ai",
+    "integration",
 ]
 
 
