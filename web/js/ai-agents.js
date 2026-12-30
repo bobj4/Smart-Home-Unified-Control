@@ -138,23 +138,4 @@ class AiAgentsSection {
   }
 }
 
-/** Settings > Integrations > Home AI: points to its own settings page. */
-class HomeAiLinkPanel {
-  constructor(app) {
-    this.app = app;
-  }
-
-  async render(container) {
-    container.append(el('div', { className: 'subpanel', testid: 'home-ai' }, [
-      el('h3', { text: 'Home AI (agents)' }),
-      el('p', { className: 'muted' }, [
-        el('span', { text: 'Keys, rules and approvals are in ' }),
-        el('a', { href: '#/settings/ai', testid: 'home-ai-link', text: 'Settings › AI Agents' }),
-        el('span', { text: '.' }),
-      ]),
-    ]));
-  }
-}
-
 window.AiAgentsSection = AiAgentsSection;
-window.HomeAiLinkPanel = HomeAiLinkPanel;

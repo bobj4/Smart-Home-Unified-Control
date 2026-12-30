@@ -243,8 +243,9 @@ class HomeSettings {
     if (rokuRow && rokuRow.enabled && this.app.can('operator')) {
       await new RokuPanel(this.app).render(container);
     }
-    // Newer integrations: [id, panel class, who sees it].
-    const newer = [['zigbee2mqtt', Zigbee2MqttPanel, 'operator'], ['wiz', LanLightsPanel, 'operator', 'wiz'], ['govee', LanLightsPanel, 'operator', 'govee'], ['sonos', SonosPanel, 'operator'], ['shelly', LanLightsPanel, 'operator', 'shelly'], ['ups', UpsPanel, 'admin'], ['ecowitt', WeatherPanel, 'admin', 'ecowitt'], ['ambient_weather', WeatherPanel, 'admin', 'ambient_weather'], ['tempest', WeatherPanel, 'admin', 'tempest'], ['home_ai', HomeAiLinkPanel, 'admin']];
+    // Newer integrations: [id, panel class, who sees it]. Home AI has none
+    // here: its settings are their own tab (Settings > AI Agents).
+    const newer = [['zigbee2mqtt', Zigbee2MqttPanel, 'operator'], ['wiz', LanLightsPanel, 'operator', 'wiz'], ['govee', LanLightsPanel, 'operator', 'govee'], ['sonos', SonosPanel, 'operator'], ['shelly', LanLightsPanel, 'operator', 'shelly'], ['ups', UpsPanel, 'admin'], ['ecowitt', WeatherPanel, 'admin', 'ecowitt'], ['ambient_weather', WeatherPanel, 'admin', 'ambient_weather'], ['tempest', WeatherPanel, 'admin', 'tempest']];
     for (const [id, Panel, role, arg] of newer) {
       const row = rows.find((r) => r.id === id);
       if (row && row.enabled && this.app.can(role)) await new Panel(this.app, arg).render(container);
