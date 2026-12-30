@@ -48,7 +48,7 @@ class SamsungPanel {
               return;
             }
             await this.load();
-            this.app.status.success(`${tv.name} is paired.`);
+            this.app.status.success(`${tv.name} paired.`);
           }),
         }),
         el('button', { type: 'button', className: 'secondary', testid: 'samsung-edit', text: 'Edit', onclick: (e) => this.editForm(e.currentTarget.closest('.member-row'), tv) }),
@@ -57,7 +57,7 @@ class SamsungPanel {
           onclick: () => this.app.run(async () => {
             await this.app.api.removeTv(this.app.home.id, tv.device_id);
             await this.load();
-            this.app.status.success(`${tv.name} was removed.`);
+            this.app.status.success(`${tv.name} removed.`);
           }),
         }),
       ]),
@@ -115,7 +115,7 @@ class SamsungPanel {
       runWithNote(this.app, note, `Pairing with ${tv.name}…`, async () => {
         await this.app.api.sendTvPin(this.app.home.id, tv.device_id, pin.value.trim());
         await this.load();
-        this.app.status.success(`${tv.name} is paired.`);
+        this.app.status.success(`${tv.name} paired.`);
       });
     });
     box.replaceChildren(form);

@@ -62,7 +62,7 @@ class BackgroundBox {
     }));
     this.box.replaceChildren(
       el('h3', { text: 'Background picture' }),
-      el('label', { className: 'check' }, [toggle, ' Show my picture behind the app']),
+      settingRow('Show my picture behind the app', bg.image ? 'On this account, on every device.' : 'Choose a picture first.', toggle),
       field(bg.image ? 'Choose another picture' : 'Choose a picture (JPEG, PNG or WebP, up to 3 MB)', file),
       bg.image ? el('button', {
         type: 'button', className: 'secondary', testid: 'background-remove', text: 'Remove picture',

@@ -265,7 +265,7 @@ def test_ui_guest_camera_choices(
     expect(dialog.get_by_test_id("guest-camera-list")).to_be_visible()
     dialog.get_by_test_id("guest-camera").first.check()
     dialog.get_by_test_id("guest-access-save").click()
-    expect(page.get_by_test_id("status")).to_contain_text("Saved what")
+    expect(page.get_by_test_id("status")).to_contain_text(": access saved.")
     db.expire_all()
     access = db.query(GuestAccess).filter_by(user_id=guest.id).one()
     assert json.loads(access.camera_names) == ["driveway"]

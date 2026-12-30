@@ -80,7 +80,7 @@ class HomeSettings {
         const number = (box) => (box.value.trim() === '' ? null : Number(box.value));
         this.app.run(async () => {
           await this.app.api.setDeviceLimits(this.app.home.id, device.id, { min_temperature: number(min), max_temperature: number(max) });
-          this.app.status.success(`Limits saved for ${device.name}.`);
+          this.app.status.success(`${device.name}: limits saved.`);
         });
       });
     }
@@ -147,15 +147,15 @@ class HomeSettings {
     }
     const actions = el('div', { className: 'row' }, [info]);
     const trash = el('button', {
-      type: 'button', className: 'icon-button', testid: 'integration-device-delete', 'aria-label': `Delete ${device.name}`, title: 'Delete',
+      type: 'button', className: 'icon-button', testid: 'integration-device-delete', 'aria-label': `Remove ${device.name}`, title: 'Remove',
       onclick: () => actions.replaceChildren(
-        el('span', { text: 'Delete?' }),
+        el('span', { text: 'Remove? Find Devices adds it back.' }),
         el('button', {
-          type: 'button', className: 'danger', testid: 'integration-device-delete-confirm', text: 'Delete',
+          type: 'button', className: 'danger', testid: 'integration-device-delete-confirm', text: 'Remove',
           onclick: () => this.app.run(async () => {
             await this.app.api.deleteDevice(this.app.home.id, device.id);
             item.remove();
-            this.app.status.success(`${device.name} deleted.`);
+            this.app.status.success(`${device.name} removed.`);
           }),
         }),
         el('button', { type: 'button', className: 'secondary', text: 'Cancel', onclick: () => actions.replaceChildren(info, trash) }),

@@ -65,7 +65,7 @@ class GuestAccessDialog {
         body.camera_names = cameraBoxes.map((l) => l.querySelector('input')).filter((b) => b.checked).map((b) => b.value);
         await this.app.api.setGuestAccess(homeId, member.user_id, body);
         this.close();
-        this.app.status.success(`Saved what ${member.email} can use.`);
+        this.app.status.success(`${member.email}: access saved.`);
       }),
     });
     this.overlay.replaceChildren(el('div', { className: 'remote info-panel', testid: 'guest-access', role: 'dialog', 'aria-label': `Access for ${member.email}` }, [

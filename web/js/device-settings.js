@@ -101,15 +101,15 @@ class DeviceSettings {
       row.addEventListener('change', () => { row.dataset.changed = 'true'; });
       row.addEventListener('submit', (event) => event.preventDefault());
       const actions = el('div', { className: 'row' });
-      const trash = el('button', { type: 'button', className: 'danger', testid: 'device-delete', text: 'Delete' });
+      const trash = el('button', { type: 'button', className: 'danger', testid: 'device-delete', text: 'Remove' });
       trash.addEventListener('click', () => actions.replaceChildren(
-        el('span', { text: 'Delete?' }),
+        el('span', { text: 'Remove? Find Devices adds it back.' }),
         el('button', {
-          type: 'button', className: 'danger', testid: 'device-delete-confirm', text: 'Delete',
+          type: 'button', className: 'danger', testid: 'device-delete-confirm', text: 'Remove',
           onclick: () => this.app.run(async () => {
             await this.app.api.deleteDevice(this.app.home.id, device.id);
             row.remove();
-            this.app.status.success(`${device.name} deleted.`);
+            this.app.status.success(`${device.name} removed.`);
           }),
         }),
         el('button', { type: 'button', className: 'secondary', text: 'Cancel', onclick: () => actions.replaceChildren(trash) }),

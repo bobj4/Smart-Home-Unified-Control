@@ -184,7 +184,7 @@ def test_ui_guest_access(open_page, db, owner, make_user, make_device):
     hall = db.query(Device).filter_by(name="Hall").one().id
     dialog.locator(f'[data-testid="guest-thermostat"][data-device-id="{hall}"]').check()
     dialog.get_by_test_id("guest-access-save").click()
-    expect(admin.get_by_test_id("status")).to_contain_text("Saved what")
+    expect(admin.get_by_test_id("status")).to_contain_text(": access saved.")
 
     page = open_page()
     ui_login(page, guest)

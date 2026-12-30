@@ -45,7 +45,7 @@ class LightPanel {
         this.device.state = device.isGroup ? result.group.state : result.state;
         this.render();
       }
-      this.app.status.success(`${device.name}: saved.`);
+      this.app.status.success(`${device.name} saved.`);
     }).then(() => {
       // Not saved: the sliders, numbers and swatch go back to what the light is.
       if (!saved && shown()) this.render();

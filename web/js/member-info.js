@@ -91,7 +91,7 @@ function ownInfoBox(app) {
       account.email = saved.email;
       password.value = '';
       check();
-      app.status.success('Your details are saved.');
+      app.status.success('Your details saved.');
     });
   });
   return form;

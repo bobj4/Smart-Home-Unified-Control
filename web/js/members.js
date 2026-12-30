@@ -81,7 +81,7 @@ class MembersSection {
             await this.app.api.removeMember(this.app.home.id, member.user_id);
             this.confirming = null;
             await this.loadMembers();
-            this.app.status.success(`${member.email} was removed.`);
+            this.app.status.success(`${member.email} removed.`);
           }),
         }),
         el('button', {

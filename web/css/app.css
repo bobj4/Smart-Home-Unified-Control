@@ -49,6 +49,8 @@ h2 { font-size: 1.1rem; }
 h3 { font-size: 1rem; }
 p { margin: 0; }
 input, select, button { font: inherit; color: inherit; border-radius: 8px; border: 1px solid var(--border); padding: 8px 10px; background: var(--surface); min-width: 0; }
+/* Text fields and menus are one height, so labels and fields in a row line up. */
+select, input:is([type="text"], [type="email"], [type="password"], [type="number"], [type="url"], [type="search"], [type="time"], [type="date"], [type="tel"], :not([type])) { box-sizing: border-box; min-height: 2.5rem; }
 input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button { background: var(--accent); color: var(--accent-text); border-color: transparent; cursor: pointer; font-weight: 600; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -206,7 +208,13 @@ body:has(.overlay:not([hidden])) .layout-open { display: none; }
 .section-jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .field { display: grid; gap: 4px; font-size: 0.9rem; color: var(--muted); min-width: 0; }
 .field input, .field select { color: var(--text); width: 100%; }
-.grid-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; }
+.grid-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; align-items: end; }
+/* One field on its own line is as wide as a field needs, not the page; in a
+   row of fields each takes its share. Buttons in a row of fields sit on the
+   fields' line, as tall as they are. */
+.field { max-width: 32rem; }
+.grid-fields > .field { max-width: none; }
+.grid-fields > button { align-self: end; }
 .check { display: flex; gap: 8px; align-items: center; }
 .stack { display: grid; gap: 6px; }
 /* A number with its Save button inside a setting row (thermostat settings). */
@@ -223,6 +231,11 @@ body:has(.overlay:not([hidden])) .layout-open { display: none; }
 .actions, .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .member-list, .pending, .sessions { display: grid; gap: 8px; }
 .member-row, .session-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); min-width: 0; }
+/* A person's buttons sit together after their name (not spread out), and
+   Active is a button like the others, not a bar across the row. */
+.member-row { justify-content: flex-start; }
+.member-row > div:first-child { flex: 1 1 14rem; }
+.member-row .toggle { width: auto; }
 .member-row > div:first-child, .session-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 .badge { border-radius: 999px; padding: 2px 10px; font-size: 0.85rem; background: var(--surface); border: 1px solid var(--border); }
 .badge.owner { color: var(--accent-fg); }
@@ -259,6 +272,8 @@ body:has(.overlay:not([hidden])) .layout-open { display: none; }
 .settings-content { min-width: 0; }
 .integration-list { display: grid; gap: 8px; }
 .integration-row { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 12px; border-radius: 10px; background: var(--surface-2); }
+/* A row's button stays on one line and the same size on every row. */
+.integration-row > button { white-space: nowrap; flex-shrink: 0; }
 .integration-row > div { min-width: 0; }
 .integration-row .badge { margin-left: 8px; color: var(--muted); }
 .switch { appearance: none; width: 46px; height: 26px; border-radius: 999px; background: var(--border); position: relative; cursor: pointer; flex: none; padding: 0; border: 0; transition: background 0.15s; }

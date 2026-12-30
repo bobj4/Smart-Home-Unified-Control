@@ -144,6 +144,6 @@ def test_ui_edit_member_and_own_details(open_page, db, owner, make_user):
     expect(box.get_by_test_id("own-password")).to_be_visible()
     box.get_by_test_id("own-password").fill(member.password)
     box.get_by_test_id("own-info-save").click()
-    expect(other.get_by_test_id("status")).to_contain_text("Your details are saved")
+    expect(other.get_by_test_id("status")).to_contain_text("Your details saved")
     db.expire_all()
     assert db.get(User, member.id).email == "sam@example.com"
