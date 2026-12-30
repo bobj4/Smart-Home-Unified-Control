@@ -90,6 +90,48 @@ KINDS = {
     "ai": "An AI agent asks to do something that needs approval",
     "integration": "An integration stops connecting (a login refused, a server not answering)",
 }
+# What each kind needs in a home, so people are offered only the kinds that
+# can happen there (My Account > Alerts): a device of one of these types, or
+# one of these integrations turned on. "offline" needs any device and
+# "integration" any integration turned on.
+KIND_NEEDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "garage_open": (("garage_door",), ()),
+    "auto_close": (("garage_door",), ()),
+    "obstruction": (("garage_door",), ()),
+    "water_heater": (("water_heater",), ()),
+    "temperature": (("thermostat",), ()),
+    "filter": (("thermostat",), ()),
+    "camera": ((), ("frigate",)),
+    "smartthings": ((), ("samsung_tv",)),
+    "doorbell": ((), ("google_nest",)),
+    "nest": ((), ("google_nest",)),
+    "input": ((), ("url_inputs", "mqtt_inputs", "wired_inputs")),
+    "ups": ((), ("ups",)),
+    "leak": ((), ("ecowitt", "ambient_weather")),
+    "ai": ((), ("home_ai",)),
+}
+
+
+def kinds_for(db: Session, home_id: str) -> list[str]:
+    """The kinds that can happen in this home, in KINDS' order."""
+    from app.features import INTEGRATIONS
+
+    types = set(db.scalars(select(Device.type).where(Device.home_id == home_id)).all())
+    on = {i.id for i in INTEGRATIONS if integration_enabled(db, home_id, i.id)}
+    out = []
+    for kind in KINDS:
+        if kind == "offline":
+            ok = bool(types)
+        elif kind == "integration":
+            ok = bool(on - {"simulated"})
+        else:
+            needs_types, needs_on = KIND_NEEDS[kind]
+            ok = bool(types & set(needs_types)) or bool(on & set(needs_on))
+        if ok:
+            out.append(kind)
+    return out
+
+
 # A problem must last this long before it alerts (a refresh that fails once
 # and works the next time is not one); the activity log has it at once.
 INTEGRATION_MINUTES = 2

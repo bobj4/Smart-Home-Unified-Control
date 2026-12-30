@@ -88,7 +88,11 @@ def overview(
     return {
         "settings": alerts.settings_out(row),
         "mine": alerts.prefs_out(mine),
-        "kinds": [{"id": k, "label": v} for k, v in alerts.KINDS.items()],
+        # Only what can happen in this home (a kind chosen before stays
+        # chosen: it is in mine, and the page keeps it when saving).
+        "kinds": [
+            {"id": k, "label": alerts.KINDS[k]} for k in alerts.kinds_for(db, home_id)
+        ],
         "email_available": alerts.email_available(db),
         "push_available": alerts.push_key(db, make=False) is not None or _vault_ok(),
         "push_devices": [{"label": d.label, "endpoint": d.endpoint} for d in devices],

@@ -11,7 +11,10 @@ from app.models import AlertPrefs, AlertSettings, Device, DeviceAlert
 from tests import test_ui as _ui
 
 
-def test_ui_my_alerts(open_page, db, owner):
+def test_ui_my_alerts(open_page, db, owner, make_device):
+    make_device(
+        owner.home_id, device_type="garage_door", name="Garage"
+    )  # it can happen
     page = open_page()
     _ui.ui_login(page, owner)
     mine = _ui.go_settings(page, "account").get_by_test_id("my-alerts")

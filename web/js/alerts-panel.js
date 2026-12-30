@@ -65,8 +65,12 @@ class AlertsPanel {
       await this.app.api.setMyAlerts(this.app.home.id, changes);
       this.app.status.success('Alerts saved.');
     });
+    // Only the kinds that can happen in this home are offered; one chosen
+    // before (its integration turned off since) stays chosen for later.
+    const offered = new Set(data.kinds.map((k) => k.id));
+    const kept = mine.kinds.filter((k) => !offered.has(k));
     kinds.forEach((label) => label.querySelector('input').addEventListener('change', () => save({
-      kinds: kinds.map((l) => l.querySelector('input')).filter((b) => b.checked).map((b) => b.value),
+      kinds: [...kinds.map((l) => l.querySelector('input')).filter((b) => b.checked).map((b) => b.value), ...kept],
     })));
     email.addEventListener('change', () => save({ email: email.checked }));
     push.addEventListener('change', () => this.app.run(async () => {
@@ -89,7 +93,7 @@ class AlertsPanel {
     container.append(el('div', { className: 'subpanel', testid: 'my-alerts' }, [
       el('h3', { text: 'Alerts' }),
       el('p', { className: 'muted', text: `What ${this.app.home.name} tells you about, and how. Nothing is sent until you pick.` }),
-      el('div', { className: 'guest-flags' }, kinds),
+      kinds.length ? el('div', { className: 'guest-flags' }, kinds) : el('p', { className: 'muted', testid: 'alert-kinds-none', text: 'Nothing to alert about yet: alerts appear here as devices and integrations are added.' }),
       settingRow('Email', data.email_available ? `To ${this.app.account.email}.` : 'Needs the email server (Admin > Email server).', email),
       settingRow('Notifications on this device', 'Phone or computer. Turn on on each device you want them on.', push),
       note,

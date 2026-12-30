@@ -74,7 +74,8 @@ def test_guest_settings_follow_their_access(
     assert g.get(_settings.url(owner, thermostat)).status_code == 403
 
 
-def test_ui_access_window_has_the_ticks(open_page, owner, make_user):
+def test_ui_access_window_has_the_ticks(open_page, owner, make_user, make_device):
+    make_device(owner.home_id, device_type="thermostat", name="Hall")  # shown for one
     guest = make_user(owner.home_id, role="guest")
     page = open_page()
     _ui.ui_login(page, owner)

@@ -22,7 +22,7 @@ class AdminSection {
   }
 
   async render(container) {
-    const [policy, security, https, email, display, pages] = await Promise.all([
+    const [policy, security, https, email, display, pages, devices] = await Promise.all([
       this.app.api.getLoginPolicy(),
       this.app.api.getSecurityPolicy(this.app.home.id),
       this.app.api.getHttps(),
@@ -30,7 +30,9 @@ class AdminSection {
       // At another site with its server not connected: drawn without it.
       this.app.api.getDisplay(this.app.home.id).catch(() => null),
       this.app.api.getDevicePages(this.app.home.id).catch(() => null),
+      this.app.api.getDevices(this.app.home.id).catch(() => []),
     ]);
+    this.types = new Set(devices.map((d) => d.type));
     this.httpsBox = el('div', { className: 'subpanel', testid: 'https-box' });
     this.fillHttps(https);
     const times = new LoginTimesPanel(this.app);
@@ -185,11 +187,13 @@ class AdminSection {
         ? 'Groups now have their own section, and their devices are listed in their rooms too.'
         : 'Each group is now one tile in its room; its devices are under its ⋯ button.');
     }));
+    const has = (type) => this.types.has(type);
     return el('div', { className: 'subpanel' }, [
       el('h3', { text: 'Devices page' }),
       settingRow('Show grouped devices separately', 'Off: a group is one tile in its room and its devices are hidden there. On: groups get their own section and every device is also listed in its room.', toggle),
-      pages ? this.pageSwitch(pages, 'thermostats_apart', 'pages-thermostats-apart', 'Thermostats and water heaters only on their own page', 'Thermostats') : '',
-      pages ? this.pageSwitch(pages, 'doors_apart', 'pages-doors-apart', 'Doors only on their own page', 'Doors') : '',
+      // Only for devices the home has (or a choice already on, to turn off).
+      pages && (has('thermostat') || has('water_heater') || pages.thermostats_apart) ? this.pageSwitch(pages, 'thermostats_apart', 'pages-thermostats-apart', 'Thermostats and water heaters only on their own page', 'Thermostats') : '',
+      pages && (has('garage_door') || pages.doors_apart) ? this.pageSwitch(pages, 'doors_apart', 'pages-doors-apart', 'Doors only on their own page', 'Doors') : '',
     ]);
   }
 

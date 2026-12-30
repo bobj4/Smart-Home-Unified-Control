@@ -30,6 +30,7 @@ class ScheduleSettingsPanel {
     });
     const editors = stepChoice([['admin', 'Admins'], ['operator', 'Operators and admins'], ['member', 'Everyone (not guests)']], s.editors, 'schedule-editors');
     const paused = switchInput('schedule-paused', s.paused, 'Pause every schedule');
+    const nestOn = (this.app.devices.integrationsOn || new Set()).has('google_nest');
     const doorbell = stepChoice([['', 'Nothing'], ...data.scenes.map((x) => [x.id, x.name])], s.doorbell_scene_id || '', 'schedule-doorbell-scene');
     const sun = s.sun_today
       ? el('p', { className: 'muted', testid: 'schedule-sun-today', text: `Today there: sunrise ${sunClockText(s.sun_today.sunrise)}, sunset ${sunClockText(s.sun_today.sunset)} (your device's time).` })
@@ -52,7 +53,8 @@ class ScheduleSettingsPanel {
       sun,
       field('Who may make and change scenes and schedules', editors),
       settingRow('Pause every schedule', 'Away Mode (Scenes still run when pressed)', paused),
-      field('When a doorbell rings (Google Nest), run', doorbell),
+      // Only with Google Nest (its doorbells), or a scene still chosen for it.
+      nestOn || s.doorbell_scene_id ? field('When a doorbell rings (Google Nest), run', doorbell) : '',
       note,
       el('button', { type: 'submit', testid: 'schedule-settings-save', text: 'Save' }),
     ];

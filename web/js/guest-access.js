@@ -31,9 +31,13 @@ class GuestAccessDialog {
       this.app.api.getCameras(homeId).catch(() => []), // Frigate off or not set up: none
     ]);
     const boxes = {};
+    // Only what the home has (a choice already on stays shown, to turn off;
+    // a hidden one keeps its value when saved).
+    const types = new Set(devices.map((d) => d.type));
+    const has = { light_power: types.has('light') || types.has('plug'), light_settings: types.has('light'), cameras: cameras.length > 0, water_heater: types.has('water_heater'), thermostat_settings: types.has('thermostat'), thermostat_installer: types.has('thermostat') };
     const flagRows = GUEST_FLAGS.map(([key, label]) => {
       boxes[key] = el('input', { type: 'checkbox', testid: `guest-${key}`, checked: Boolean(access[key]) });
-      return el('label', { className: 'check' }, [boxes[key], el('span', { text: label })]);
+      return has[key] === false && !access[key] ? '' : el('label', { className: 'check' }, [boxes[key], el('span', { text: label })]);
     });
     const thermostats = devices.filter((d) => d.type === 'thermostat');
     const thermoBoxes = thermostats.map((d) => {
