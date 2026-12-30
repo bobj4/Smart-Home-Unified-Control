@@ -99,10 +99,17 @@ function applyThemeTo(root, theme, custom) {
   } else {
     delete root.dataset.theme;
   }
-  // The phone's status bar follows the page background.
+  syncStatusBar(root);
+}
+
+/** The phone's status bar (Android, the browser's bar) is the color of what
+ * is under it: the top bar in the app, the page on the login pages. */
+function syncStatusBar(root = document.documentElement) {
   const meta = document.querySelector('meta[name="theme-color"]');
-  const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
-  if (meta && bg) meta.setAttribute('content', bg);
+  const shell = document.getElementById('app-shell');
+  const name = shell && !shell.hidden ? '--surface' : '--bg';
+  const color = getComputedStyle(root).getPropertyValue(name).trim();
+  if (meta && color) meta.setAttribute('content', color);
 }
 
 /** A color button that shows its color, with the color's code beside it. */

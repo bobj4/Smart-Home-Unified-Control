@@ -41,17 +41,21 @@ def test_ui_red_and_violet(open_page, owner):
         return page.evaluate(
             """() => { const s = getComputedStyle(document.documentElement);
             return [s.getPropertyValue('--bg').trim(), s.getPropertyValue('--accent').trim(),
-                    document.querySelector('meta[name="theme-color"]').content]; }"""
+                    document.querySelector('meta[name="theme-color"]').content,
+                    s.getPropertyValue('--surface').trim()]; }"""
         )
 
     select.select_option("red")
     expect(html).to_have_attribute("data-theme", "red")
     expect(page.get_by_test_id("status")).to_contain_text("Appearance saved")
-    assert colours() == ["#0b0b0c", "#d91a1a", "#0b0b0c"]
+    bg, accent, bar, surface = colours()
+    # The phone's status bar is the top bar's color (it sits under it).
+    assert (bg, accent, bar) == ("#0b0b0c", "#d91a1a", surface)
 
     select.select_option("violet")
     expect(html).to_have_attribute("data-theme", "violet")
-    assert colours() == ["#0c0910", "#8a2be2", "#0c0910"]
+    bg, accent, bar, surface = colours()
+    assert (bg, accent, bar) == ("#0c0910", "#8a2be2", surface)
 
     # Kept after a reload.
     page.reload()

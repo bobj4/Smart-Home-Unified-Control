@@ -109,6 +109,7 @@ class SmartHomeApp {
     byTestId('recover-page').hidden = name !== 'recover';
     byTestId('twofactor-page').hidden = name !== 'twofactor';
     byTestId('app-shell').hidden = name !== 'app';
+    syncStatusBar(); // the top bar's color in the app, the page's elsewhere
   }
 
   /** "#/settings/members" -> ['settings', 'members']; unknown -> ['devices', ''] */
